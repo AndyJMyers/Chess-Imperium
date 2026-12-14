@@ -1,6 +1,6 @@
-# Living Chess III
+![Chess Imperium](./chess-imperium.png)
 
-A browser-based 8 × 8 × 8 chess prototype with animated, procedural 3D pieces.
+**Chess Imperium** is an offline 3D chess game played across eight stacked boards. Start with a classic army of 16 or command 128 pieces per side in Empire mode.
 
 ## Run
 

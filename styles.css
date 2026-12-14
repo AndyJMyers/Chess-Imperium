@@ -48,7 +48,7 @@ footer { border-top: 1px solid rgba(216, 190, 133, .13); color: var(--muted); fo
 }
 .crest::first-letter { transform: rotate(-45deg); }
 .brand h1 { margin: 2px 0 0; font: 600 26px/1 "Cinzel", serif; letter-spacing: .06em; }
-.brand h1 span { color: var(--gold); font-size: 17px; }
+.brand h1 span { color: var(--gold); }
 .eyebrow, .status-kicker { margin: 0; color: var(--gold); font-size: 9px; letter-spacing: .22em; text-transform: uppercase; }
 
 .turn-card { display: flex; align-items: center; gap: 12px; min-width: 168px; }
