@@ -11,7 +11,8 @@ const turnCard = document.querySelector('#turn-card');
 const lastAction = document.querySelector('#last-action');
 
 const SIZE = 8;
-const empire=window.location?.search==='?empire';
+const empire=window.location?.search!=='?classic';
+document.querySelector('#mode').textContent=(empire?'Empire':'Classic')+' · New match';
 let solo=false,activeLevel=0;
 const isolate=document.querySelector('#isolate');
 const royals=document.querySelector('#royals');
@@ -163,8 +164,6 @@ function createPieceModel(type, side) {
 
   if (type === 'pawn') {
     g.add(mesh(new THREE.SphereGeometry(.13, 14, 8), accent, .91));
-    const spear = mesh(new THREE.CylinderGeometry(.018,.018,.58,8), mats.gold, .5);
-    spear.position.x = .27; spear.rotation.z = -.1; g.add(spear);
   }
   if (type === 'rook') {
     const tower = mesh(new THREE.CylinderGeometry(.22,.25,.28,8), accent, .85); g.add(tower);
@@ -191,6 +190,7 @@ function createPieceModel(type, side) {
 
 function addPiece(type, side, coord) {
   const model = createPieceModel(type, side);
+  limbs(model);
   model.position.copy(worldPos(coord));
   model.rotation.y = side === 'white' ? 0 : Math.PI;
   pieceGroup.add(model);
@@ -280,12 +280,16 @@ function legalMoves(piece) {
   }
   if(piece.type==='pawn') {
     const f=piece.side==='white'?1:-1;
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const c={x:piece.coord.x+dx,y:piece.coord.y,z:piece.coord.z+dz};
+      if(inBounds(c)&&!occupancy.has(coordKey(c)))candidates.push(c);
+    }
     const one={x:piece.coord.x,y:piece.coord.y+f,z:piece.coord.z};
     const start=piece.side==='white'?1:6;
     if(inBounds(one)&&!occupancy.has(coordKey(one))) {
       candidates.push(one);
       const two={x:piece.coord.x,y:piece.coord.y+f*2,z:piece.coord.z};
-      if(piece.coord.y===start&&!occupancy.has(coordKey(two))) candidates.push(two);
+      if(!piece.hasMoved&&piece.coord.y===start&&!occupancy.has(coordKey(two))) candidates.push(two);
     }
     const attacks=[];
     for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++) {
@@ -307,6 +311,9 @@ function clearHighlights() {
   highlights=[];
   if(selected) selected.group.scale.setScalar(1);
   selected=null;
+  document.querySelector('#vertical').hidden=true;
+  destinations.hidden=true;
+  destinations.onchange=null;
   drawMap();
 }
 
@@ -320,6 +327,44 @@ function selectPiece(piece) {
   info.textContent='Use ‹ › or [ ] to browse moves';
   piece.group.scale.setScalar(1.11);
   const moves=legalMoves(piece);
+  destinations.replaceChildren();
+  destinations.hidden=!moves.length;
+  const prompt=document.createElement('option');
+  prompt.textContent='Move by level · '+moves.length+' destinations';
+  prompt.value='';
+  destinations.append(prompt);
+  for(let z=0;z<SIZE;z++){
+    const group=document.createElement('optgroup');
+    group.label='Level '+(z+1)+(z===piece.coord.z?' · current':'');
+    let count=0;
+    moves.forEach((move,index)=>{
+      if(move.coord.z!==z)return;
+      const option=document.createElement('option');
+      option.value=String(index);
+      option.textContent=describe(move.coord)+(move.capture?' · Capture '+title(move.capture):'');
+      group.append(option);
+      count++;
+    });
+    if(count)destinations.append(group);
+  }
+  destinations.onchange=()=>{
+    if(destinations.value===''||selected!==piece)return;
+    const move=moves[Number(destinations.value)];
+    canvas.focus({preventScroll:true});
+    executeMove(move);
+  };
+  const vertical=document.querySelector('#vertical');
+  vertical.replaceChildren();
+  vertical.hidden=true;
+  for(const delta of [-1,1]){
+    const option=moves.find(({coord:c})=>c.x===piece.coord.x&&c.y===piece.coord.y&&c.z===piece.coord.z+delta);
+    if(!option)continue;
+    const button=document.createElement('button');
+    button.textContent=(delta>0?'↑ ':'↓ ')+(option.capture?'Capture on ':'Move to ')+'L'+(option.coord.z+1);
+    bind(button,()=>{if(selected===piece)executeMove(option)});
+    vertical.append(button);
+    vertical.hidden=false;
+  }
   for(const move of moves) {
     const color=move.capture?0xd85b51:0x61d9aa;
     const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.8,depthTest:false});
@@ -343,62 +388,435 @@ function selectPiece(piece) {
   tone(480,.04,'sine',.04);
 }
 
+let skipScene=false;
+const linear=t=>t;
+const wave=t=>Math.sin(Math.PI*t);
+const skipButton=document.querySelector('#skip');
+skipButton.addEventListener('click',()=>skipScene=true);
 function tween(duration, update, ease=t=>1-Math.pow(1-t,3)) {
-  if(mapOnly){update(1);return Promise.resolve()}
+  if(mapOnly||skipScene){update(1);return Promise.resolve()}
   return new Promise(resolve=>tweens.push({start:performance.now(),duration,update,ease,resolve}));
 }
-async function animatePosition(object,to,duration=700,arc=.45) {
-  const from=object.position.clone();
-  await tween(duration,t=>{ object.position.lerpVectors(from,to,t); object.position.y+=Math.sin(t*Math.PI)*arc; });
-  object.position.copy(to);
+function cue(text){
+  info.textContent=text;
+  statusTitle.textContent=text;
 }
-
-async function attackAnimation(piece,target) {
-  const baseRot=piece.group.rotation.clone();
-  const baseScale=piece.group.scale.clone();
-  if(piece.type==='bishop') {
-    await tween(270,t=>{piece.group.rotation.x=-Math.sin(t*Math.PI)*.52; piece.group.position.y+=Math.sin(t*Math.PI)*.002;},t=>t);
-    tone(140,.12,'square',.07);
-  } else if(piece.type==='knight') {
-    await tween(300,t=>{piece.group.position.y+=Math.sin(t*Math.PI)*.018;piece.group.rotation.z=Math.sin(t*Math.PI)*.25;},t=>t);
-    tone(90,.15,'sawtooth',.06);
-  } else if(piece.type==='rook') {
-    await tween(220,t=>{piece.group.scale.set(baseScale.x*(1+Math.sin(t*Math.PI)*.18),baseScale.y*(1-Math.sin(t*Math.PI)*.08),baseScale.z);},t=>t);
-    tone(110,.12,'square',.06);
-  } else {
-    await tween(260,t=>{piece.group.rotation.z=Math.sin(t*Math.PI)*-.5;},t=>t);
-    tone(piece.type==='queen'?260:180,.12,'triangle',.06);
+const shoeShape=new THREE.BoxGeometry(.145,.13,.255);
+function limbs(g,scale=1){
+  const boots=[],arms=[];
+  for(const sign of [-1,1]){
+    const boot=mesh(shoeShape,mats.wood);
+    boot.scale.setScalar(scale);
+    boot.position.set(sign*.125*scale,.075,.14*scale);
+    boots.push(boot);
+    const arm=new THREE.Group();
+    arm.position.set(sign*.22*scale,.53*scale,0);
+    arm.add(mesh(new THREE.CylinderGeometry(.062*scale,.08*scale,.25*scale,8),mats.gold,-.1*scale));
+    arm.add(mesh(new THREE.SphereGeometry(.084*scale,10,8),mats.wood,-.23*scale));
+    arms.push(arm);
+    g.add(boot,arm);
   }
-  piece.group.rotation.copy(baseRot); piece.group.scale.copy(baseScale);
-  await tween(430,t=>{ target.group.rotation.z=t*Math.PI*.48; target.group.position.y-=t*.15; },t=>t*t);
+  g.userData.gait={boots,arms,scale};
 }
-
-function createMarshalParade(side) {
-  const parade=new THREE.Group();
-  const stretcher=mesh(new THREE.BoxGeometry(1.25,.06,.42),mats.wood,.34); parade.add(stretcher);
-  [-.74,.74].forEach(x=>{
-    const marshal=new THREE.Group();
-    marshal.position.x=x;
-    marshal.add(mesh(new THREE.CylinderGeometry(.11,.14,.42,8),side==='white'?mats.ivoryDark:mats.obsidianRed,.28));
-    marshal.add(mesh(new THREE.SphereGeometry(.12,10,8),side==='white'?mats.ivory:mats.obsidian,.56));
-    const hat=mesh(new THREE.CylinderGeometry(.12,.15,.08,8),mats.gold,.69); marshal.add(hat);
-    parade.add(marshal);
+function stride(g,phase,amount){
+  const {boots,arms,scale}=g.userData.gait;
+  boots.forEach((b,i)=>{
+    const step=Math.sin(phase+i*Math.PI)*amount;
+    b.position.z=(.14+.24*step)*scale;
+    b.position.y=.075+Math.max(0,step)*.13;
+    b.rotation.x=-step*.42;
+    arms[i].rotation.x=step*.93;
   });
-  return parade;
+}
+async function march(g,to,horse=false){
+  const from=g.position.clone(),d=to.clone().sub(from);
+  const steps=Math.max(2,Math.ceil(d.length()*1.45));
+  const yaw=g.rotation.y;
+  const turn=Math.atan2(d.x,d.z)-yaw;
+  await tween(320,t=>{
+    if(d.x||d.z)g.rotation.y=yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*t;
+    g.rotation.x=-.19*wave(t);
+  });
+  let beat=0;
+  await tween(1100+Math.min(2200,steps*185),t=>{
+    const phase=t*steps*Math.PI;
+    const bounce=Math.abs(Math.sin(phase));
+    g.position.lerpVectors(from,to,t);
+    g.position.y+=bounce*.075+(horse?.68:.075)*wave(t);
+    g.rotation.z=.085*Math.sin(phase);
+    g.rotation.x=.12*wave(t);
+    stride(g,phase,1);
+    if(Math.round(t*steps)>beat){beat++;tone(85+beat%2*22,.105,'triangle',.06)}
+  },linear);
+  stride(g,0,0);
+  g.position.copy(to);
+  g.rotation.x=g.rotation.z=0;
+}
+const ruby=new THREE.MeshBasicMaterial({color:0xc31631});
+const dropShape=new THREE.IcosahedronGeometry(.048,0);
+async function splatter(origin){
+  const drops=Array.from({length:26},(_,i)=>{
+    const m=mesh(dropShape,ruby);
+    effectGroup.add(m);
+    return {m,x:.2+Math.random()*1.1,z:Math.sin(i*2.4)*.69,h:.5+Math.random()*2.2};
+  });
+  await tween(1150,t=>{
+    for(const {m,x,z,h} of drops){
+      const u=Math.min(t,.75);
+      const y=Math.max(.045,.65+h*u-5*u*u);
+      m.position.copy(origin).add(new THREE.Vector3(x*u,y,z*u));
+      const size=Math.min(1,(1-t)*4);
+      m.scale.set(size,y<.05?.2:size*1.6,size);
+    }
+  },linear);
+  drops.forEach(({m})=>effectGroup.remove(m));
+}
+function nearestKnight(side,c){
+  const distance=p=>Math.hypot(p.coord.x-c.x,p.coord.y-c.y,p.coord.z-c.z);
+  return pieces.filter(p=>p.alive&&p.side===side&&p.type==='knight')
+    .sort((a,b)=>distance(a)-distance(b))[0];
 }
 
-async function removeByMarshals(victim) {
-  const destination=worldPos(victim.coord);
-  const parade=createMarshalParade(victim.side);
-  parade.position.copy(destination).add(new THREE.Vector3(-6,0,0));
+async function duel(actor,victim,spot){
+  const a=actor.group,b=victim.group,start=a.position.clone();
+  const {arms,boots}=a.userData.gait;
+  a.rotation.set(0,Math.PI/2,0,'YXZ');
+  b.rotation.set(0,-Math.PI/2,0,'YXZ');
+  b.position.copy(spot);
+  const props=[],bursts=[];
+  const silver=new THREE.MeshStandardMaterial({color:0xe6f3ff,metalness:.4,roughness:.27});
+  const flash=new THREE.MeshBasicMaterial({color:0xd9ffff});
+  function add(parent,shape,mat,x=0,y=0,z=0){
+    const o=shape?mesh(shape,mat):new THREE.Group();
+    o.position.set(x,y,z);parent.add(o);props.push(o);return o;
+  }
+  function box(parent,mat,w,h,d,x,y,z){
+    return add(parent,new THREE.BoxGeometry(w,h,d),mat,x,y,z);
+  }
+  function hit(freq){
+    tone(freq,.28,'sawtooth',.075);
+    bursts.push(splatter(spot));
+  }
+  function flinch(t){
+    b.rotation.x=-.56*wave(t);
+    b.rotation.z=.2*Math.sin(4*Math.PI*t);
+    b.position.y=spot.y+.14*wave(t);
+  }
+  async function charge(rider,summoned){
+    const origin=rider.position.clone();
+    const line=spot.clone().add(new THREE.Vector3(-1.92,0,.24));
+    const lance=add(rider,null,null,-.23,.56,0);
+    box(lance,mats.gold,.058,.058,1.52,0,0,.48);
+    add(lance,new THREE.ConeGeometry(.095,.32,8),silver,0,0,1.39).rotation.x=Math.PI/2;
+    box(lance,mats.obsidianRed,.03,.24,.31,0,-.12,1.02);
+    await tween(680,t=>{
+      rider.position.lerpVectors(origin,line,t);
+      rider.rotation.x=-.25*wave(t);
+      lance.rotation.x=-1.1*(1-t);
+      stride(rider,t*4*Math.PI,1);
+    },linear);
+    tone(168,.14,'triangle',.065);
+    await tween(440,t=>{
+      rider.position.x=line.x+1.66*t*t;
+      rider.position.y=line.y+.13*Math.abs(Math.sin(t*3*Math.PI));
+      rider.rotation.x=.16*t;
+      stride(rider,t*5*Math.PI,1);
+    },linear);
+    hit(87);
+    await tween(520,t=>{
+      rider.position.x=line.x+1.66+1.56*t;
+      rider.position.y=line.y+.34*wave(t);
+      lance.rotation.x=-1.4*t;
+      rider.rotation.x=.16*(1-t);
+      stride(rider,t*4*Math.PI,1);flinch(t);
+    },linear);
+    lance.visible=false;
+    const end=rider.position.clone();
+    await tween(900,t=>{
+      rider.rotation.y=Math.PI/2+Math.PI*Math.min(1,t*4);
+      rider.position.lerpVectors(end,origin,t);
+      rider.position.z-=.78*wave(t);
+      rider.position.y+=.32*wave(t);
+      stride(rider,t*6*Math.PI,1);
+    },linear);
+    stride(rider,0,0);
+    rider.rotation.y=Math.PI/2;
+    if(summoned)cue('Back to your post!');
+  }
+  switch(actor.type){
+    case 'pawn':{
+      cue('Shield up!');
+      const shield=add(a,new THREE.CylinderGeometry(.31,.31,.08,12),mats.obsidianRed,.13,.48,.36);
+      shield.rotation.x=Math.PI/2;
+      add(shield,new THREE.TorusGeometry(.29,.025,8,24),mats.gold,0,.05,0).rotation.x=Math.PI/2;
+      const sword=add(a,null,null,-.28,.46,.14);
+      box(sword,silver,.07,.78,.095,0,.4,0);
+      box(sword,mats.gold,.08,.07,.37,0,.05,0);
+      await tween(850,t=>{
+        shield.position.z=.36+.42*wave(t);
+        a.position.x=start.x+.25*wave(t);
+        sword.rotation.x=-.93*t;flinch(t);
+      },linear);
+      tone(470,.18,'triangle',.08);
+      cue('A cut above');
+      await tween(330,t=>{
+        shield.position.y=.48-.25*t;
+        sword.rotation.x=-.93+2.67*t;
+        a.position.x=start.x+.26*t;
+      },linear);
+      hit(210);
+      await tween(500,t=>{sword.rotation.x=1.74*(1-t);a.position.x=start.x+.26*(1-t);flinch(t)},linear);
+      cue('One for the road');
+      const foot=boots[1];
+      await tween(480,t=>{
+        foot.position.set(.13,.075+.51*t,.14+.28*t);
+        a.rotation.x=-.3*t;
+      });
+      await tween(220,t=>{a.position.x=start.x+.49*t;foot.position.z=.42+.55*t;foot.rotation.x=-1.2*t},linear);
+      break;
+    }
+    case 'rook':{
+      cue('The siege begins');
+      await tween(650,t=>a.position.x=start.x-.83*t);
+      const rig=add(a,null,null,0,1.06,0);
+      box(rig,mats.wood,.62,.12,.68,0,0,0);
+      const beam=add(rig,null,null,0,.18,0);
+      box(beam,mats.wood,.095,.1,1.04,0,0,.2);
+      const rock=add(beam,new THREE.DodecahedronGeometry(.2),mats.obsidian,0,.18,.68);
+      await tween(810,t=>{beam.rotation.x=-Math.PI*.98*t;rig.scale.setScalar(Math.min(1,t*4))},linear);
+      tone(98,.22,'square',.045);
+      await tween(260,t=>beam.rotation.x=-3.08+2.26*t*t,linear);
+      effectGroup.attach(rock);
+      const launch=rock.position.clone();
+      const landing=spot.clone().add(new THREE.Vector3(0,.92,0));
+      await tween(940,t=>{
+        rock.position.lerpVectors(launch,landing,t);
+        rock.position.y+=.58*wave(t);
+        rock.rotation.z=t*9;
+        b.rotation.x=-.29*t;
+        beam.rotation.x=-.82+.64*wave(t);
+      },linear);
+      rock.visible=false;
+      break;
+    }
+    case 'knight':
+      cue('Make way for the cavalry!');
+      await charge(a,false);
+      break;
+    case 'bishop':{
+      cue('The mitre of judgement');
+      await tween(740,t=>a.rotation.x=-.43*t);
+      await tween(290,t=>a.rotation.x=-.43+1.57*t,linear);
+      hit(132);
+      await tween(700,t=>{
+        a.rotation.x=1.14*(1-t);
+        arms.forEach(arm=>arm.rotation.x=-2.7*t);flinch(t);
+      },linear);
+      cue('Heaven has spoken');
+      const light=new THREE.PointLight(0x9bdcff,0,5);
+      light.position.copy(spot);light.position.y+=1.55;effectGroup.add(light);
+      const bolt=add(effectGroup,null,null,spot.x,spot.y,spot.z);
+      let prev=new THREE.Vector3(0,.72,0);
+      for(let i=1;i<=12;i++){
+        const next=new THREE.Vector3((i%2?1:-1)*(.06+Math.random()*.15),.72+i*.26,0);
+        const segment=box(bolt,flash,.065,prev.distanceTo(next)+.045,.065,0,0,0);
+        segment.position.lerpVectors(prev,next,.5);
+        segment.rotation.z=-Math.atan2(next.x-prev.x,next.y-prev.y);
+        prev=next;
+      }
+      tone(55,.84,'sawtooth',.075);
+      await tween(810,t=>{
+        bolt.visible=t<.44||t>.62;
+        light.intensity=bolt.visible?12:0;
+        b.rotation.z=.15*Math.sin(t*64);
+      },linear);
+      effectGroup.remove(light);
+      break;
+    }
+    case 'queen':{
+      const ally=nearestKnight(actor.side,victim.coord);
+      cue(ally?'Knight from '+describe(ally.coord):'Summon the royal guard');
+      const rider=ally?.group||createPieceModel('knight',actor.side);
+      const home=ally?worldPos(ally.coord):spot.clone().add(new THREE.Vector3(-4,1,-1));
+      const original=rider.position.clone(),rotation=rider.rotation.clone(),visible=rider.visible;
+      if(!ally){limbs(rider);effectGroup.add(rider)}
+      const eye=camera.position.clone(),focus=controls.target.clone();
+      const midpoint=home.clone().lerp(spot,.5);
+      const distant=midpoint.clone().add(new THREE.Vector3(0,2,Math.max(5,(home.distanceTo(spot)+3)*1.48/Math.min(1,camera.aspect))));
+      function follow(t){
+        camera.position.lerpVectors(eye,distant,t);
+        controls.target.lerpVectors(focus,midpoint,t);
+        camera.lookAt(controls.target);
+      }
+      rider.position.copy(home);
+      rider.visible=true;
+      await tween(780,t=>{
+        follow(t);
+        a.position.z=start.z-.66*t;arms[0].rotation.x=-2.42*t;
+        a.position.x=start.x-.46*t;
+      });
+      rider.rotation.set(0,Math.PI/2,0,'YXZ');
+      const post=spot.clone().add(new THREE.Vector3(-1.24,0,.27));
+      const flight=t=>{
+        follow(1-t);
+        rider.position.lerpVectors(home,post,t);
+        rider.position.y+=.71*wave(t);
+        stride(rider,Math.PI*t*8,1);
+      };
+      await tween(1200,flight,linear);
+      await charge(rider,true);
+      await tween(1250,t=>{
+        rider.rotation.y=-Math.PI/2;
+        flight(1-t);
+        arms[0].rotation.x=-2.42*(1-t);
+        a.position.lerpVectors(start.clone().add(new THREE.Vector3(-.46,0,-.66)),start,t);
+      },linear);
+      await tween(680,t=>follow(1-t));
+      stride(rider,0,0);
+      rider.position.copy(original);rider.rotation.copy(rotation);rider.visible=visible;
+      if(!ally){
+        effectGroup.remove(rider);
+        rider.traverse(o=>{if(o.isMesh&&o.geometry!==shoeShape)o.geometry.dispose()});
+      }
+      break;
+    }
+    case 'king':{
+      cue('The mace of state');
+      const mace=add(a,null,null,-.24,.49,.15);
+      box(mace,mats.wood,.075,.82,.075,0,.32,0);
+      add(mace,new THREE.DodecahedronGeometry(.21),mats.gold,0,.76,0);
+      for(let i=0;i<4;i++)box(mace,silver,.05,.27,.46,0,.76,0).rotation.y=i*Math.PI/4;
+      await tween(1260,t=>{
+        mace.rotation.x=-1.25*t;
+        mace.position.y=.49+.46*t;
+        arms[0].rotation.x=-2.5*t;
+        b.rotation.x=-.28*t;
+      },linear);
+      await tween(380,t=>{
+        mace.rotation.x=-1.25+3.03*t*t;
+        a.position.x=start.x+.18*t;
+        mace.position.y=.95-.17*t;
+      },linear);
+      break;
+    }
+  }
+  if(!['queen','knight'].includes(actor.type))hit(actor.type==='rook'?48:75);
+  const last=a.position.clone(),lean=a.rotation.x,armAngles=arms.map(arm=>arm.rotation.x);
+  await tween(860,t=>{
+    a.position.lerpVectors(last,start,t);
+    a.rotation.x=lean*(1-t);
+    arms.forEach((arm,i)=>arm.rotation.x=armAngles[i]*(1-t));
+    if(actor.type==='pawn'){
+      boots[1].position.set(.13,.075+.51*(1-t),.14+.83*(1-t));
+      boots[1].rotation.x=-1.2*(1-t);
+    }
+    b.position.x=spot.x+.63*t;
+    b.position.y=spot.y+.21*t+.19*Math.abs(Math.sin(t*2*Math.PI))*(1-t);
+    b.rotation.x=-Math.PI/2*Math.min(1,t*t*2);
+    b.rotation.z=0;
+  },linear);
+  await Promise.all(bursts);
+  props.forEach(o=>{o.removeFromParent();o.geometry?.dispose()});
+  silver.dispose();flash.dispose();
+  stride(a,0,0);stride(b,0,0);
+  cue('Marshals! Bring the litter!');
+  await bearers(victim,spot);
+}
+
+async function bearers(victim,spot){
+  const eye=camera.position.clone(),focus=controls.target.clone();
+  const wide=spot.clone().add(new THREE.Vector3(1.48,2.1,Math.max(5,10.6/camera.aspect)));
+  const pickup=spot.clone().add(new THREE.Vector3(1.48,.5,0));
+  function widen(t){
+    camera.position.lerpVectors(eye,wide,t);
+    controls.target.lerpVectors(focus,pickup,t);
+    camera.lookAt(controls.target);
+  }
+  await tween(650,widen);
+  const parade=new THREE.Group(),bed=new THREE.Group(),body=victim.group;
+  const centre=spot.clone().add(new THREE.Vector3(1.13,0,0));
+  const cloth=new THREE.MeshStandardMaterial({color:0x9b262a});
+  bed.add(mesh(new THREE.BoxGeometry(1.44,.07,.63),mats.ivory));
+  for(const z of [-.32,.32]){
+    const pole=mesh(new THREE.BoxGeometry(2.12,.08,.08),mats.wood);
+    pole.position.z=z;bed.add(pole);
+  }
+  parade.add(bed);
+  const crew=[-1,1].map(sign=>{
+    const g=new THREE.Group();
+    g.position.x=sign*.99;
+    g.rotation.y=-Math.PI/2;
+    g.add(mesh(new THREE.CylinderGeometry(.15,.21,.39,10),cloth,.32),
+      mesh(new THREE.SphereGeometry(.17,12,10),mats.ivory,.65),
+      mesh(new THREE.CylinderGeometry(.2,.22,.11,12),mats.gold,.8),
+      mesh(new THREE.SphereGeometry(.066,8,6),cloth,.91));
+    for(const x of [-.065,.065]){
+      const eye=mesh(new THREE.SphereGeometry(.026,8,6),mats.obsidian);
+      eye.position.set(x,.67,.155);g.add(eye);
+    }
+    limbs(g,.86);parade.add(g);return g;
+  });
   effectGroup.add(parade);
-  await tween(650,t=>{parade.position.x=destination.x-6+6*t; parade.position.y=destination.y+Math.abs(Math.sin(t*Math.PI*4))*.06;},t=>t);
-  pieceGroup.remove(victim.group);
-  victim.group.position.set(0,.35,0); victim.group.rotation.set(Math.PI/2,0,0); victim.group.scale.setScalar(.78);
-  parade.add(victim.group);
-  await tween(850,t=>{parade.position.x=destination.x+7*t; parade.position.y=destination.y+Math.abs(Math.sin(t*Math.PI*5))*.06;},t=>t*t);
+  function run(t,leaving){
+    const phase=t*Math.PI*(leaving?12:9);
+    parade.position.copy(centre);
+    parade.position.x+=leaving?t*(2.2+wide.distanceTo(pickup)*camera.aspect*.46):2.32*(1-t);
+    parade.position.y=centre.y+.065*Math.abs(Math.sin(phase));
+    bed.rotation.z=.055*Math.sin(phase);
+    crew.forEach((g,i)=>stride(g,phase+i*Math.PI,1));
+  }
+  bed.position.y=.35;
+  run(0,false);
+  await tween(1650,t=>run(t,false),linear);
+  const old=body.position.clone();
+  await tween(870,t=>{
+    bed.position.y=.35-.26*t;
+    crew.forEach(g=>{g.scale.y=1-.35*t;g.rotation.y=-Math.PI/2+Math.PI*t});
+    body.position.lerpVectors(old,centre.clone().add(new THREE.Vector3(-.5,.36,0)),t);
+    body.position.y+=.41*wave(t);
+  },linear);
+  bed.attach(body);
+  cue('Steady, lads…');
+  await tween(1100,t=>{
+    bed.position.y=.09+.36*t;
+    bed.rotation.z=.29*Math.sin(t*3*Math.PI)*(1-t);
+    crew.forEach(g=>g.scale.y=.65+.35*t);
+    body.rotation.z=.25*Math.sin(t*4*Math.PI);
+  },linear);
+  tone(330,.16,'triangle',.04);
+  await tween(2050,t=>run(t,true),linear);
   effectGroup.remove(parade);
+  await tween(550,t=>widen(1-t));
+  bed.remove(body);
+  parade.traverse(o=>{if(o.isMesh&&o.geometry!==shoeShape)o.geometry.dispose()});
+  cloth.dispose();
   victim.alive=false;
+  for(let i=pickables.length-1;i>=0;i--)if(pickables[i].userData.piece===victim)pickables.splice(i,1);
+}
+
+async function captureScene(actor,victim,spot){
+  const eye=camera.position.clone(),focus=controls.target.clone();
+  const saved=pieces.filter(p=>p.group.visible&&p!==actor&&p!==victim);
+  const stage=spot.clone().add(new THREE.Vector3(-1.04,0,0));
+  const close=spot.clone().add(new THREE.Vector3(.26,1.68,Math.max(4.5,5.2/camera.aspect)));
+  const aim=spot.clone().add(new THREE.Vector3(0,.84,0));
+  function frame(t){
+    camera.position.lerpVectors(eye,close,t);
+    controls.target.lerpVectors(focus,aim,t);
+    camera.lookAt(controls.target);
+  }
+  await march(actor.group,stage,actor.type==='knight');
+  saved.forEach(p=>p.group.visible=false);
+  const planes=boardGroup.children.filter(g=>g.visible&&g.userData.layer!==victim.coord.z);
+  planes.forEach(g=>g.visible=false);
+  statusCopy.textContent=title(actor)+' against '+title(victim);
+  await tween(750,frame);
+  await duel(actor,victim,spot);
+  occupancy.delete(coordKey(victim.coord));
+  cue('The field is yours');
+  await Promise.all([march(actor.group,spot),tween(1250,t=>frame(1-t),linear)]);
+  saved.forEach(p=>p.group.visible=true);
+  planes.forEach(g=>g.visible=true);
 }
 
 async function executeMove(move) {
@@ -414,18 +832,18 @@ async function executeMove(move) {
   clearHighlights();
   const targetPos=worldPos(move.coord);
   occupancy.delete(coordKey(from));
-  if(move.capture) {
-    const approach=targetPos.clone().lerp(actor.group.position,.28);
-    await animatePosition(actor.group,approach,560,.3);
-    await attackAnimation(actor,move.capture);
-    occupancy.delete(coordKey(move.capture.coord));
-    tone(65,.3,'sine',.08);
-    const removal=removeByMarshals(move.capture);
-    await animatePosition(actor.group,targetPos,380,.16);
-    await removal;
-  } else {
-    await animatePosition(actor.group,targetPos,720,actor.type==='knight'?.9:.38);
-  }
+  skipScene=mapOnly;
+  skipButton.hidden=mapOnly;
+  const restoreMap=!mapPanel.hidden&&!mapOnly;
+  if(restoreMap)mapPanel.hidden=true;
+  const facing=actor.group.rotation.y;
+  actor.group.rotation.order='YXZ';
+  if(move.capture)await captureScene(actor,move.capture,targetPos);
+  else await march(actor.group,targetPos,actor.type==='knight');
+  actor.group.rotation.set(0,facing,0,'YXZ');
+  skipButton.hidden=true;
+  if(restoreMap)mapPanel.hidden=false;
+  actor.hasMoved=true;
   actor.coord={...move.coord}; occupancy.set(coordKey(actor.coord),actor);
   drawMap();
   lastAction.textContent=sideNames[actor.side]+' '+title(actor)+' · '+describe(from)+' → '+describe(actor.coord)+(move.capture?' · '+title(move.capture)+' captured':'');
@@ -520,6 +938,7 @@ marker.visible=false;
 effectGroup.add(marker);
 let cursor={x:0,y:0,z:0};
 const layers=[...document.querySelectorAll('.layer-button')];
+const destinations=document.querySelector('#destinations');
 const mapPanel=document.querySelector('#map'),flat=document.querySelector('#flat');
 mapPanel.hidden=!mapOnly;
 flat.hidden=mapOnly;
@@ -651,12 +1070,14 @@ bind(isolate,toggleSolo);
 document.querySelector('#mode').addEventListener('click',()=>matchDialog.showModal());
 for(const id of ['classic','empire'])document.querySelector('#'+id).addEventListener('click',()=>{
   if((id==='empire')===empire)location.reload();
-  else location.search=id==='empire'?'?empire':'';
+  else location.search='?'+id;
 });
 for(const [id,fn] of Object.entries({prev:()=>browse(-1),next:()=>browse(1),confirm:choose,cancel,
   'zoom-in':()=>view('+'),'zoom-out':()=>view('-'),home:()=>view('home')}))bind(document.querySelector('#'+id),fn);
 const arrows={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,1],arrowdown:[0,-1]};
 window.addEventListener('keydown',e=>{
+  if(e.target===destinations)return;
+  if(interactionLocked&&e.key===' '&&!dialog.open&&!matchDialog.open){e.preventDefault();if(!e.repeat)skipScene=true;return}
   if(dialog.open||matchDialog.open||e.altKey||e.ctrlKey||e.metaKey||interactionLocked)return;
   const k=e.key.toLowerCase();
   if((k==='enter'||k===' ')&&e.target.closest?.('button'))return;
@@ -695,12 +1116,13 @@ function animate(now){
     p.group.rotation.z=Math.sin(dt*.8+p.phase)*.012;
   }
   for(let i=tweens.length-1;i>=0;i--){
-    const tw=tweens[i],raw=Math.min(1,(now-tw.start)/tw.duration);
+    const tw=tweens[i],raw=skipScene?1:THREE.MathUtils.clamp((now-tw.start)/tw.duration,0,1);
     tw.update(tw.ease(raw));
     if(raw>=1){tweens.splice(i,1);tw.resolve();}
   }
   highlights.forEach((h,i)=>{h.mesh.rotation.z=dt*(h.move.capture?-1.5:1)+(i*.2);h.mesh.material.opacity=.58+Math.sin(dt*3+i)*.22;});
-  controls.update(); renderer.render(scene,camera);
+  if(!interactionLocked)controls.update();
+  renderer.render(scene,camera);
 }
 
 buildBoard();

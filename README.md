@@ -10,13 +10,21 @@ Tap Map or press M to select pieces and destinations on an overhead board. Dots 
 
 ## Match types
 
-Choose **New match** to switch formations. Reset match restarts the current formation.
+Opening index.html starts Empire with all eight levels populated. Choose **New match** to switch formations. Reset match restarts the current formation.
 
 - Classic starts all 32 pieces on level 1. Capture the opposing king to win.
 - Empire starts 32 pieces on each of eight levels. Each side has one emperor on level 1 and seven vassal kings. Gold rings mark the emperor. All eight royals move like kings. If the emperor falls, the surviving king on the lowest current level succeeds, with ties decided by file A to H and then rank 1 to 8. Capture the last opposing royal to win.
 - In Empire, press F or tap Solo to isolate one level. Choose other levels with 1–8 or the level buttons. Press F again or tap All to restore the full view. All levels remain in play.
 
 ## Controls
+
+Select any piece and open **Move by level** to choose a destination. The list includes captures and all reachable levels. Rooks travel straight up or down, bishops follow diagonals involving rank or file and height, and queens combine both. Kings can step to any neighbouring cube. Knights can jump one or two levels as part of their 2–1–0 leap.
+
+Pawns can step one empty square forwards, left, right, up or down. They can advance two clear ranks on their first move and capture diagonally forwards. Select a piece and use the ↑ or ↓ move buttons for a legal move directly between adjacent levels. In Empire, the starting ranks fill every level, so advance a pawn into open space first.
+
+Pieces march to their destinations. Each capture has its own close-up. The queen summons the surviving friendly knight closest to the target by straight-line distance in board squares across all levels. The knight returns to its square without spending a turn. If none survive, a royal guard appears for the scene only.
+
+The marshals collect the fallen piece on its level. Press Space during a move or click Skip animation to finish it immediately. After a capture the camera returns to your previous view.
 
 - Left-click a piece, then a highlighted cube.
 - Right-click anywhere to cancel selection.

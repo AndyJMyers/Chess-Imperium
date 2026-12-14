@@ -155,3 +155,8 @@ dialog small { color: #78827b; }
 #squares .enemy { background:#d45d55 }
 #squares .chosen,#squares button:hover { box-shadow:inset 0 0 0 3px #ffda77 }
 #squares .ruler::after { content:'★'; position:absolute; right:0; top:0; font-size:4cqw; color:gold }
+#skip { position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:12; border:1px solid #977b48; border-radius:20px; color:#ffe6ab; background:#17241f; padding:9px 16px; cursor:pointer }
+#vertical { grid-column:1/-1; text-align:center }
+#vertical button { color:#86efc2; font-size:12px; margin:0 3px }
+#destinations { grid-column:1/-1; width:100%; min-width:0; color:#e4eedf; background:#243c32; border:1px solid #587467; padding:6px; border-radius:6px; font-size:12px }
+#viewport:has(#destinations:not([hidden])) #map { top:calc(50% - 78px); width:min(440px,calc(100% - 124px),max(160px,calc(100dvh - 395px))) }

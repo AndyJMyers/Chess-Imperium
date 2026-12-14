@@ -58,6 +58,8 @@
 
         <div class="controls-tip glass" role="group" aria-label="Board controls">
           <output id="cursor-info" aria-live="polite">Drag to orbit · Scroll to zoom</output>
+          <div id="vertical" hidden></div>
+          <select id="destinations" hidden aria-label="Move to a square by level"></select>
           <button id="prev" title="Previous piece or move [ " aria-label="Previous piece or move">‹</button>
           <button id="next" title="Next piece or move ]" aria-label="Next piece or move">›</button>
           <button id="confirm">Select</button>
@@ -71,6 +73,7 @@
           <div class="spinner"></div>
           <span>Marshals are preparing the field…</span>
         </div>
+        <button id="skip" hidden>Skip animation · Space</button>
       </section>
 
       <footer>
@@ -106,7 +109,7 @@
         <p><b>Knight</b> leaps in any 2–1–0 permutation.</p>
         <p><b>Queen</b> combines rook and bishop movement.</p>
         <p><b>King</b> steps to any adjacent cube.</p>
-        <p><b>Pawn</b> advances by rank and captures into adjacent files or levels.</p>
+        <p><b>Pawn</b> steps forward, sideways or one level up or down into an empty square. It can advance two ranks on its first move and captures diagonally forward across files or levels.</p>
       </div>
       <p class="guide">Classic ends when the king falls. In Empire, each side starts with an emperor on level 1 and seven vassal kings. Both move like kings. If the emperor falls, the king on the lowest occupied royal level inherits the crown. Ties go to the lowest file, then rank. The last royal’s capture ends the match.</p>
       <p class="guide">In Empire, use Solo or F to isolate the active level. Switch levels to inspect moves. All restores the full board. Check and castling are omitted in both modes.</p>
