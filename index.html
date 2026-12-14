@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101513" />
+    <title>Living Chess — Three Dimensions</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main id="game-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="crest">♜</div>
+          <div>
+            <p class="eyebrow">The Royal Society presents</p>
+            <h1>Living Chess <span>III</span></h1>
+          </div>
+        </div>
+        <button id="mode" class="quiet-button" aria-haspopup="dialog">New match</button>
+        <div class="turn-card" id="turn-card">
+          <span class="turn-dot"></span>
+          <div><small>Current turn</small><strong id="turn-label">Ivory Legion</strong></div>
+        </div>
+      </header>
+
+      <section id="viewport" aria-label="Interactive three-dimensional chess board">
+        <div class="layer-rail" aria-label="Board layers">
+          <span class="rail-title">LEVEL</span>
+          <button class="layer-button active" data-layer="0">1</button>
+          <button class="layer-button" data-layer="1">2</button>
+          <button class="layer-button" data-layer="2">3</button>
+          <button class="layer-button" data-layer="3">4</button>
+          <button class="layer-button" data-layer="4">5</button>
+          <button class="layer-button" data-layer="5">6</button>
+          <button class="layer-button" data-layer="6">7</button>
+          <button class="layer-button" data-layer="7">8</button>
+          <button id="isolate" hidden title="Toggle single-level view (F)">Solo</button>
+          <button id="flat" title="Toggle level map (M)" aria-pressed="false">Map</button>
+        </div>
+        <div id="map" class="glass" hidden>
+          <div id="map-title"></div>
+          <div id="squares"></div>
+        </div>
+
+        <div class="status-panel glass">
+          <span class="status-kicker">FIELD REPORT</span>
+          <div id="royals" hidden aria-live="polite"></div>
+          <strong id="status-title">Select a soldier</strong>
+          <p id="status-copy">Click an ivory piece to inspect its reach across all eight levels.</p>
+        </div>
+
+        <div class="legend glass">
+          <span><i class="swatch move"></i> Move</span>
+          <span><i class="swatch capture"></i> Capture</span>
+          <span><i class="swatch selected"></i> Selected</span>
+        </div>
+
+        <div class="controls-tip glass" role="group" aria-label="Board controls">
+          <output id="cursor-info" aria-live="polite">Drag to orbit · Scroll to zoom</output>
+          <button id="prev" title="Previous piece or move [ " aria-label="Previous piece or move">‹</button>
+          <button id="next" title="Next piece or move ]" aria-label="Next piece or move">›</button>
+          <button id="confirm">Select</button>
+          <button id="cancel">Cancel</button>
+          <button id="zoom-out" aria-label="Zoom out">−</button>
+          <button id="zoom-in" aria-label="Zoom in">+</button>
+          <button id="home" title="Reset camera" aria-label="Reset camera">⌂</button>
+        </div>
+
+        <div id="loading">
+          <div class="spinner"></div>
+          <span>Marshals are preparing the field…</span>
+        </div>
+      </section>
+
+      <footer>
+        <button id="reset-button" class="quiet-button">↻ Reset match</button>
+        <p id="last-action" aria-live="polite">Loading the board…</p>
+        <button id="rules-button" class="quiet-button">Controls &amp; rules</button>
+      </footer>
+    </main>
+
+    <dialog id="match-dialog">
+      <form method="dialog">
+        <button class="dialog-close" aria-label="Close">×</button>
+        <h2>Start a new match</h2>
+        <p>Choosing a formation resets the current game.</p>
+        <button type="button" class="formation" id="classic">Classic · 32 pieces<small>One starting board. Capture the opposing king to win.</small></button>
+        <button type="button" class="formation" id="empire">Empire · 256 pieces<small>Eight starting boards. Each side has one emperor and seven vassal kings. Capture all eight royals to win.</small></button>
+      </form>
+    </dialog>
+    <dialog id="rules-dialog">
+      <button class="dialog-close" aria-label="Close">×</button>
+      <p class="eyebrow">Controls</p>
+      <div class="guide">
+        <p><b>Map or M</b> shows a clickable overhead view. Pick a level, then a piece and a highlighted square. Dots beside level numbers show where moves are available.</p>
+        <p><b>[ and ]</b> cycle through your pieces, then legal moves. <b>Enter or Space</b> selects or moves. <b>Esc</b> cancels.</p>
+        <p><b>Arrows</b> move one square along files and ranks. Up increases the rank. <b>1–8</b> choose a level. <b>Page Up / Down</b> step between levels.</p>
+        <p><b>W A S D</b> orbit. <b>Shift + arrows</b> pan. <b>+ / −</b> zoom. <b>Home</b> restores the camera.</p>
+        <p>Tap to select and tap a destination. Click and drag to orbit, Shift-drag to pan and scroll with two fingers to zoom. Use <b>‹ ›</b> to reach obscured pieces or moves. Tap <b>Cancel</b> or right-click to deselect.</p>
+      </div>
+      <h2>Chess, with room to manoeuvre.</h2>
+      <div class="rules-grid">
+        <p><b>Rook</b> travels any distance on one of the three axes.</p>
+        <p><b>Bishop</b> travels on equal diagonals across two or three axes.</p>
+        <p><b>Knight</b> leaps in any 2–1–0 permutation.</p>
+        <p><b>Queen</b> combines rook and bishop movement.</p>
+        <p><b>King</b> steps to any adjacent cube.</p>
+        <p><b>Pawn</b> advances by rank and captures into adjacent files or levels.</p>
+      </div>
+      <p class="guide">Classic ends when the king falls. In Empire, each side starts with an emperor on level 1 and seven vassal kings. Both move like kings. If the emperor falls, the king on the lowest occupied royal level inherits the crown. Ties go to the lowest file, then rank. The last royal’s capture ends the match.</p>
+      <p class="guide">In Empire, use Solo or F to isolate the active level. Switch levels to inspect moves. All restores the full board. Check and castling are omitted in both modes.</p>
+    </dialog>
+
+    <script>
+      function startupError(message) {
+        const panel = document.getElementById('loading');
+        if (panel && !panel.classList.contains('hidden')) {
+          panel.textContent = message;
+          panel.style.cssText = 'padding:32px;text-align:center;font-size:16px';
+          document.getElementById('last-action').textContent = 'Board unavailable';
+        }
+      }
+      window.addEventListener('error', event => {
+        if (event.target.tagName === 'SCRIPT' || !window.ChessEngine) {
+          startupError('Keep engine.js and app.js beside index.html and reopen the game.');
+        } else if (event.message) {
+          startupError(event.message);
+        }
+      }, true);
+    </script>
+    <script src="./engine.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
