@@ -83,13 +83,22 @@
       </footer>
     </main>
 
+    <dialog id="promotion" aria-labelledby="promotion-title">
+      <form method="dialog">
+        <h2 id="promotion-title">Promote your pawn</h2>
+        <button class="formation" value="queen">Queen</button>
+        <button class="formation" value="rook">Rook</button>
+        <button class="formation" value="bishop">Bishop</button>
+        <button class="formation" value="knight">Knight</button>
+      </form>
+    </dialog>
     <dialog id="match-dialog">
       <form method="dialog">
         <button class="dialog-close" aria-label="Close">×</button>
         <h2>Start a new match</h2>
         <p>Choosing a formation resets the current game.</p>
-        <button type="button" class="formation" id="classic">Classic · 32 pieces<small>One starting board. Capture the opposing king to win.</small></button>
-        <button type="button" class="formation" id="empire">Empire · 256 pieces<small>Eight starting boards. Each side has one emperor and seven vassal kings. Capture all eight royals to win.</small></button>
+        <button type="button" class="formation" id="classic">Classic · 32 pieces<small>One starting board. Checkmate the opposing king to win.</small></button>
+        <button type="button" class="formation" id="empire">Empire · 256 pieces<small>Eight starting boards. Capture seven opposing royals, then checkmate the last emperor.</small></button>
       </form>
     </dialog>
     <dialog id="rules-dialog">
@@ -111,8 +120,13 @@
         <p><b>King</b> steps to any adjacent cube.</p>
         <p><b>Pawn</b> steps forward, sideways or one level up or down into an empty square. It can advance two ranks on its first move and captures diagonally forward across files or levels.</p>
       </div>
-      <p class="guide">Classic ends when the king falls. In Empire, each side starts with an emperor on level 1 and seven vassal kings. Both move like kings. If the emperor falls, the king on the lowest occupied royal level inherits the crown. Ties go to the lowest file, then rank. The last royal’s capture ends the match.</p>
-      <p class="guide">In Empire, use Solo or F to isolate the active level. Switch levels to inspect moves. All restores the full board. Check and castling are omitted in both modes.</p>
+      <div class="guide">
+        <p><b>Check and mate.</b> Classic protects each king from the start. In Empire, each side starts with one emperor and seven vassal kings. If the emperor falls, the lowest surviving king inherits the crown, breaking ties by file then rank. Only a side’s last emperor is protected. Escape check on your turn or lose by checkmate. No legal moves without check is a draw.</p>
+        <p><b>Castling.</b> Move an unmoved king two files towards an unmoved rook on its starting level. The path must be clear and the king cannot start, cross or land under attack.</p>
+        <p><b>Promotion.</b> Reach the far rank on any level and choose a queen, rook, bishop or knight.</p>
+        <p><b>En passant.</b> Immediately after an opposing pawn advances two ranks, a pawn that attacks the skipped square can capture there, including from a neighbouring level.</p>
+        <p>Use Solo or F to isolate a level in Empire. All restores the full board.</p>
+      </div>
     </dialog>
 
     <script>

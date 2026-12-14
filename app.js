@@ -83,6 +83,8 @@ let selected = null;
 let turn = 'white';
 let interactionLocked = false;
 let gameOver = false;
+let enPassant=null;
+let checkNotice='';
 let pointerStart = null;
 let audioContext = null;
 const tweens = [];
@@ -267,7 +269,7 @@ function slideMoves(piece, dirs) {
   return moves;
 }
 
-function legalMoves(piece) {
+function pseudoMoves(piece) {
   if (piece.type==='rook') return slideMoves(piece,rookDirs);
   if (piece.type==='bishop') return slideMoves(piece,bishopDirs);
   if (piece.type==='queen') return slideMoves(piece,[...rookDirs,...bishopDirs]);
@@ -297,6 +299,8 @@ function legalMoves(piece) {
       const c={x:piece.coord.x+dx,y:piece.coord.y+f,z:piece.coord.z+dz};
       const target=inBounds(c)&&occupancy.get(coordKey(c));
       if(target&&target.side!==piece.side) attacks.push({coord:c,capture:target});
+      if(!target&&enPassant&&enPassant.pawn.side!==piece.side&&coordKey(c)===coordKey(enPassant.square))
+        attacks.push({coord:c,capture:enPassant.pawn,enPassant:true});
     }
     return [...candidates.map(coord=>({coord,capture:null})),...attacks];
   }
@@ -304,6 +308,82 @@ function legalMoves(piece) {
     const target=occupancy.get(coordKey(coord));
     return target?.side===piece.side?[]:[{coord,capture:target||null}];
   });
+}
+
+// Attack geometry is independent of whether the attacker is pinned.
+function attacked(c,side,board=occupancy){
+  for(const p of board.values()){
+    if(p.side===side)continue;
+    const dx=c.x-p.coord.x,dy=c.y-p.coord.y,dz=c.z-p.coord.z;
+    const lengths=[Math.abs(dx),Math.abs(dy),Math.abs(dz)].filter(Boolean);
+    const n=Math.max(...lengths);
+    if(p.type==='pawn'){
+      if(dy===(p.side==='white'?1:-1)&&n===1&&(dx||dz))return true;
+      continue;
+    }
+    if(p.type==='king'){if(n===1)return true;continue}
+    if(p.type==='knight'){if(lengths.length===2&&n===2&&lengths.includes(1))return true;continue}
+    if(!lengths.length||lengths.some(v=>v!==n))continue;
+    if(p.type==='rook'&&lengths.length!==1)continue;
+    if(p.type==='bishop'&&lengths.length===1)continue;
+    let blocked=false;
+    for(let i=1;i<n;i++){
+      if(board.has(coordKey({x:c.x-i*dx/n,y:c.y-i*dy/n,z:c.z-i*dz/n}))){blocked=true;break}
+    }
+    if(!blocked)return true;
+  }
+  return false;
+}
+
+function safeAfter(p,m,king){
+  const board=new Map(occupancy);
+  board.delete(coordKey(p.coord));
+  if(m.capture)board.delete(coordKey(m.capture.coord));
+  if(m.rook){
+    board.delete(coordKey(m.rook.coord));
+    board.set(coordKey(m.rookTo),m.rook);
+  }
+  board.set(coordKey(m.coord),p);
+  return !attacked(p===king?m.coord:king.coord,p.side,board);
+}
+
+function castles(p){
+  const {x,y,z}=p.coord;
+  if(p.hasMoved||x!==4||y!==(p.side==='white'?0:7)||attacked(p.coord,p.side))return [];
+  const result=[];
+  for(const dir of [-1,1]){
+    const rook=occupancy.get(coordKey({x:dir<0?0:7,y,z}));
+    if(!rook||rook.type!=='rook'||rook.side!==p.side||rook.hasMoved)continue;
+    const rookTo={x:x+dir,y,z};
+    const move={coord:{x:x+dir*2,y,z},rook,rookTo,castle:dir<0?'O-O-O':'O-O'};
+    if([rookTo,move.coord,...(dir<0?[{x:1,y,z}]:[])].some(c=>occupancy.has(coordKey(c))))continue;
+    if(safeAfter(p,{coord:rookTo},p)&&safeAfter(p,move,p))result.push(move);
+  }
+  return result;
+}
+
+function legalMoves(p){
+  const kings=court(p.side);
+  const moves=pseudoMoves(p).filter(m=>{
+    if(m.capture?.type==='king'&&court(m.capture.side).length===1)return false;
+    return kings.length!==1||safeAfter(p,m,kings[0]);
+  });
+  if(p.type==='king')moves.push(...castles(p));
+  if(p.type==='pawn')for(const m of moves)m.promotion=m.coord.y===(p.side==='white'?7:0);
+  return moves;
+}
+
+function positionStatus(side){
+  const kings=court(side);
+  const check=kings.length===1&&attacked(kings[0].coord,side);
+  const playable=pieces.some(p=>p.alive&&p.side===side&&legalMoves(p).length);
+  return {check,playable,king:kings[0]};
+}
+
+function moveLabel(m){
+  if(m.castle)return ' · Castle '+m.castle;
+  if(m.enPassant)return ' · En passant';
+  return (m.capture?' · Capture '+title(m.capture):'')+(m.promotion?' · Promote':'');
 }
 
 function clearHighlights() {
@@ -341,7 +421,7 @@ function selectPiece(piece) {
       if(move.coord.z!==z)return;
       const option=document.createElement('option');
       option.value=String(index);
-      option.textContent=describe(move.coord)+(move.capture?' · Capture '+title(move.capture):'');
+      option.textContent=describe(move.coord)+moveLabel(move);
       group.append(option);
       count++;
     });
@@ -819,8 +899,30 @@ async function captureScene(actor,victim,spot){
   planes.forEach(g=>g.visible=true);
 }
 
+const promotionDialog=document.querySelector('#promotion');
+promotionDialog.addEventListener('cancel',e=>e.preventDefault());
+async function promote(p){
+  const choice=await new Promise(resolve=>{
+    promotionDialog.addEventListener('close',()=>resolve(promotionDialog.returnValue),{once:true});
+    promotionDialog.showModal();
+  });
+  const old=p.group;
+  for(let i=pickables.length-1;i>=0;i--)if(pickables[i].userData.piece===p)pickables.splice(i,1);
+  pieceGroup.remove(old);
+  old.traverse(o=>{if(o.isMesh&&o.geometry!==shoeShape)o.geometry.dispose()});
+  p.type=choice;
+  p.group=createPieceModel(choice,p.side);
+  limbs(p.group);
+  p.group.position.copy(worldPos(p.coord));
+  p.group.rotation.y=p.side==='white'?0:Math.PI;
+  pieceGroup.add(p.group);
+  p.group.traverse(o=>{if(o.isMesh){o.userData.piece=p;pickables.push(o)}});
+  canvas.focus({preventScroll:true});
+}
+
 async function executeMove(move) {
   if(!selected||interactionLocked) return;
+  if(move.capture?.type==='king'&&court(move.capture.side).length===1)return;
   interactionLocked=true; controls.enabled=false;
   const actor=selected;
   markLevel(move.coord.z);
@@ -838,15 +940,33 @@ async function executeMove(move) {
   if(restoreMap)mapPanel.hidden=true;
   const facing=actor.group.rotation.y;
   actor.group.rotation.order='YXZ';
-  if(move.capture)await captureScene(actor,move.capture,targetPos);
+  if(move.capture){
+    if(move.enPassant){
+      move.capture.group.visible=true;
+      await march(move.capture.group,targetPos);
+    }
+    await captureScene(actor,move.capture,targetPos);
+  }
   else await march(actor.group,targetPos,actor.type==='knight');
   actor.group.rotation.set(0,facing,0,'YXZ');
+  if(move.rook){
+    const r=move.rook;
+    occupancy.delete(coordKey(r.coord));
+    const angle=r.group.rotation.y;
+    await march(r.group,worldPos(move.rookTo),true);
+    r.group.rotation.set(0,angle,0,'YXZ');
+    r.coord={...move.rookTo};r.hasMoved=true;
+    occupancy.set(coordKey(r.coord),r);
+  }
   skipButton.hidden=true;
   if(restoreMap)mapPanel.hidden=false;
   actor.hasMoved=true;
   actor.coord={...move.coord}; occupancy.set(coordKey(actor.coord),actor);
-  drawMap();
-  lastAction.textContent=sideNames[actor.side]+' '+title(actor)+' · '+describe(from)+' → '+describe(actor.coord)+(move.capture?' · '+title(move.capture)+' captured':'');
+  enPassant=actor.type==='pawn'&&Math.abs(from.y-actor.coord.y)===2
+    ?{pawn:actor,square:{...from,y:(from.y+actor.coord.y)/2}}:null;
+  const movingTitle=title(actor);
+  if(move.promotion)await promote(actor);
+  lastAction.textContent=sideNames[actor.side]+' '+movingTitle+' · '+describe(from)+' → '+describe(actor.coord)+moveLabel(move)+(move.promotion?' to '+title(actor):'');
   const fallen=move.capture?.type==='king'?move.capture:null;
   const survivors=fallen?court(fallen.side):[];
   let succession='';
@@ -856,17 +976,21 @@ async function executeMove(move) {
     lastAction.textContent+=' · '+succession;
   }
   report();
-  if(fallen && !survivors.length) {
+  turn=actor.side==='white'?'black':'white';
+  const {check,playable,king}=positionStatus(turn);
+  checkNotice=check?'Check · '+describe(king.coord):'';
+  if(!playable) {
     gameOver=true;
-    statusTitle.textContent=`${sideNames[actor.side]} triumphs`;
-    statusCopy.textContent='The enemy sovereign has fallen. Reset the match to play again.';
-    turnLabel.textContent='Match concluded';
-    fanfare();
+    statusTitle.textContent=check?'Checkmate · '+sideNames[actor.side]+' wins':'Stalemate · Draw';
+    statusCopy.textContent=sideNames[turn]+' has no legal move.';
+    turnLabel.textContent=statusTitle.textContent;
+    lastAction.textContent+=' · '+statusTitle.textContent;
+    if(check)fanfare();
   } else {
-    turn=turn==='white'?'black':'white';
     updateTurnUI();
-    statusTitle.textContent=succession || sideNames[turn]+' to move';
-    statusCopy.textContent='Choose a piece, then select one of its illuminated destinations.';
+    statusTitle.textContent=checkNotice||succession||sideNames[turn]+' to move';
+    statusCopy.textContent=check?'Move the royal, block the attack or capture the attacker.':'Choose a piece, then select one of its illuminated destinations.';
+    if(check)lastAction.textContent+=' · '+checkNotice;
   }
   controls.enabled=true; interactionLocked=false;
   drawMap();
@@ -875,7 +999,7 @@ async function executeMove(move) {
 }
 
 function updateTurnUI(){
-  turnLabel.textContent=sideNames[turn];
+  turnLabel.textContent=sideNames[turn]+(checkNotice?' · '+checkNotice:'');
   turnCard.classList.toggle('obsidian',turn==='black');
 }
 
@@ -962,7 +1086,7 @@ function drawMap(){
     const b=document.createElement('button');
     b.className=[(x+y)%2?'':'dark',p?.side,p?.emperor?'ruler':'',p&&p===selected?'chosen':'',move?'available':'',move?.capture?'enemy':''].filter(Boolean).join(' ');
     b.textContent=p?symbols[p.type]:move?'•':'';
-    b.title=describe(c)+(p?' · '+sideNames[p.side]+' '+title(p):'');
+    b.title=describe(c)+(p?' · '+sideNames[p.side]+' '+title(p):'')+(move?moveLabel(move):'');
     b.setAttribute('aria-label',b.title);
     bind(b,()=>{
       if(gameOver||interactionLocked)return;
@@ -1076,7 +1200,7 @@ for(const [id,fn] of Object.entries({prev:()=>browse(-1),next:()=>browse(1),conf
   'zoom-in':()=>view('+'),'zoom-out':()=>view('-'),home:()=>view('home')}))bind(document.querySelector('#'+id),fn);
 const arrows={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,1],arrowdown:[0,-1]};
 window.addEventListener('keydown',e=>{
-  if(e.target===destinations)return;
+  if(e.target===destinations||promotionDialog.open)return;
   if(interactionLocked&&e.key===' '&&!dialog.open&&!matchDialog.open){e.preventDefault();if(!e.repeat)skipScene=true;return}
   if(dialog.open||matchDialog.open||e.altKey||e.ctrlKey||e.metaKey||interactionLocked)return;
   const k=e.key.toLowerCase();

@@ -12,9 +12,19 @@ Tap Map or press M to select pieces and destinations on an overhead board. Dots 
 
 Opening index.html starts Empire with all eight levels populated. Choose **New match** to switch formations. Reset match restarts the current formation.
 
-- Classic starts all 32 pieces on level 1. Capture the opposing king to win.
-- Empire starts 32 pieces on each of eight levels. Each side has one emperor on level 1 and seven vassal kings. Gold rings mark the emperor. All eight royals move like kings. If the emperor falls, the surviving king on the lowest current level succeeds, with ties decided by file A to H and then rank 1 to 8. Capture the last opposing royal to win.
+- Classic starts all 32 pieces on level 1. Checkmate the opposing king to win.
+- Empire starts 32 pieces on each of eight levels. Each side has one emperor on level 1 and seven vassal kings. Gold rings mark the emperor. All eight royals move like kings. If the emperor falls, the surviving king on the lowest current level succeeds, with ties decided by file A to H and then rank 1 to 8. Capture seven opposing royals, then checkmate the last emperor.
 - In Empire, press F or tap Solo to isolate one level. Choose other levels with 1–8 or the level buttons. Press F again or tap All to restore the full view. All levels remain in play.
+
+## Royal protection and special moves
+
+Each side gains protection independently. In Classic the king is protected from the opening move. In Empire, royals can move into danger and be captured until only one remains on their side. The last emperor is protected immediately, even when the other side still has all eight royals.
+
+An attack on a protected royal is check. Only moves that leave that royal safe are legal. Threats count across every level, including hidden ones. With no legal reply, check is checkmate. A side with no legal moves and no check draws by stalemate.
+
+- **Castling** works on each starting plane. Select a royal on file E and move to C or G. The rook moves to D or F respectively. Both pieces must be unmoved, all intervening squares empty, and the royal’s starting, crossing and landing squares safe. These castling restrictions also apply to capturable royals.
+- **Promotion** is compulsory on the opposing back rank on any level. Choose a queen, rook, bishop or knight before the next turn.
+- **En passant** lasts only for the immediate reply to a two-rank pawn advance. A pawn that attacks the skipped square can land there and remove the advancing pawn, including from an adjacent level.
 
 ## Controls
 
@@ -35,4 +45,4 @@ The marshals collect the fallen piece on its level. Press Space during a move or
 - Arrow keys move the gold cursor by file and rank. Up increases the rank regardless of camera angle. Use 1–8 or Page Up and Page Down to change levels.
 - W/A/S/D orbit the camera, Shift + arrows pan, + and − zoom, and Home restores the opening view.
 
-Both modes include animated captures and stretcher-bearing marshals. Check, castling, pawn promotion and en passant are omitted.
+Both modes include animated captures and stretcher-bearing marshals.
