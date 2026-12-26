@@ -1,5 +1,7 @@
 ![Chess Imperium](./chess-imperium.png)
 
+> **The ideal game takes five minutes to explain, a lifetime to master and never interferes with a good conversation.**
+
 **Chess Imperium** is an offline 3D chess game played across eight stacked boards. Start with a classic army of 16 or command 128 pieces per side in Empire mode.
 
 ## Run
