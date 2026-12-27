@@ -11,7 +11,7 @@ const turnCard = document.querySelector('#turn-card');
 const lastAction = document.querySelector('#last-action');
 
 const SIZE = 8;
-const empire=window.location?.search!=='?classic';
+const empire=!new URLSearchParams(window.location.search).has('classic');
 document.querySelector('#mode').textContent=(empire?'Empire':'Classic')+' · New match';
 let solo=false,activeLevel=0;
 const isolate=document.querySelector('#isolate');
@@ -86,7 +86,7 @@ let gameOver = false;
 let enPassant=null;
 let checkNotice='';
 let pointerStart = null;
-let audioContext = null;
+
 const tweens = [];
 
 const mats = {
@@ -230,7 +230,7 @@ function crown(p){
   for(const [height,radius] of [[.17,.35],[1.02,.29]]){
     const halo=mesh(new THREE.TorusGeometry(radius,.038,8,32),gold,height);
     halo.rotation.x=Math.PI/2;
-    halo.userData.piece=p;
+    halo.userData.piece=p;halo.userData.coronation=true;
     p.group.add(halo);
     pickables.push(halo);
   }
@@ -526,7 +526,7 @@ async function march(g,to,horse=false){
     g.rotation.z=.085*Math.sin(phase);
     g.rotation.x=.12*wave(t);
     stride(g,phase,1);
-    if(Math.round(t*steps)>beat){beat++;tone(85+beat%2*22,.105,'triangle',.06)}
+    if(!skipScene&&Math.round(t*steps)>beat){beat++;tone(85+beat%2*22,.105,'triangle',.06)}
   },linear);
   stride(g,0,0);
   g.position.copy(to);
@@ -574,7 +574,7 @@ async function duel(actor,victim,spot){
     return add(parent,new THREE.BoxGeometry(w,h,d),mat,x,y,z);
   }
   function hit(freq){
-    tone(freq,.28,'sawtooth',.075);
+    if(!skipScene)tone(freq,.28,'sawtooth',.075);
     bursts.push(splatter(spot));
   }
   function flinch(t){
@@ -799,6 +799,11 @@ async function duel(actor,victim,spot){
   props.forEach(o=>{o.removeFromParent();o.geometry?.dispose()});
   silver.dispose();flash.dispose();
   stride(a,0,0);stride(b,0,0);
+  if(!skipScene){
+    if(victim.type!=='pawn')royalCourt.strike(victim.type,true);
+    await royalCourt.farewell(victim.type,sideNames[victim.side]+'  /  '+title(victim),
+      describe(victim.coord),court(victim.side).length-1,victim.emperor);
+  }
   cue('Marshals! Bring the litter!');
   await bearers(victim,spot);
 }
@@ -870,6 +875,15 @@ async function bearers(victim,spot){
   bed.remove(body);
   parade.traverse(o=>{if(o.isMesh&&o.geometry!==shoeShape)o.geometry.dispose()});
   cloth.dispose();
+}
+function retire(victim){
+  occupancy.delete(coordKey(victim.coord));
+  victim.group.removeFromParent();
+  victim.group.traverse(o=>{
+    if(!o.isMesh)return;
+    if(o.geometry!==shoeShape)o.geometry.dispose();
+    if(o.userData.coronation)o.material.dispose();
+  });
   victim.alive=false;
   for(let i=pickables.length-1;i>=0;i--)if(pickables[i].userData.piece===victim)pickables.splice(i,1);
 }
@@ -892,7 +906,6 @@ async function captureScene(actor,victim,spot){
   statusCopy.textContent=title(actor)+' against '+title(victim);
   await tween(750,frame);
   await duel(actor,victim,spot);
-  occupancy.delete(coordKey(victim.coord));
   cue('The field is yours');
   await Promise.all([march(actor.group,spot),tween(1250,t=>frame(1-t),linear)]);
   saved.forEach(p=>p.group.visible=true);
@@ -924,6 +937,7 @@ async function executeMove(move) {
   if(!selected||interactionLocked) return;
   if(move.capture?.type==='king'&&court(move.capture.side).length===1)return;
   interactionLocked=true; controls.enabled=false;
+  clearIntel();hintLabel();
   const actor=selected;
   markLevel(move.coord.z);
   actor.group.visible=true;
@@ -934,18 +948,26 @@ async function executeMove(move) {
   clearHighlights();
   const targetPos=worldPos(move.coord);
   occupancy.delete(coordKey(from));
-  skipScene=mapOnly;
-  skipButton.hidden=mapOnly;
+  skipScene=mapOnly||!royalCourt.show();
+  if(!move.capture)royalCourt.strike(actor.type);
+  skipButton.hidden=skipScene;
   const restoreMap=!mapPanel.hidden&&!mapOnly;
   if(restoreMap)mapPanel.hidden=true;
   const facing=actor.group.rotation.y;
   actor.group.rotation.order='YXZ';
   if(move.capture){
-    if(move.enPassant){
+    if(move.enPassant&&!skipScene){
       move.capture.group.visible=true;
       await march(move.capture.group,targetPos);
     }
-    await captureScene(actor,move.capture,targetPos);
+    if(skipScene){
+      if(move.capture.type==='pawn')tone(75,.28,'sawtooth',.075);
+      else royalCourt.strike(move.capture.type,true);
+      actor.group.position.copy(targetPos);
+    }else{
+      await captureScene(actor,move.capture,targetPos);
+    }
+    retire(move.capture);
   }
   else await march(actor.group,targetPos,actor.type==='knight');
   actor.group.rotation.set(0,facing,0,'YXZ');
@@ -985,7 +1007,14 @@ async function executeMove(move) {
     statusCopy.textContent=sideNames[turn]+' has no legal move.';
     turnLabel.textContent=statusTitle.textContent;
     lastAction.textContent+=' · '+statusTitle.textContent;
-    if(check)fanfare();
+    if(check){
+      fanfare();
+      if(!skipScene&&royalCourt.show()){
+        skipButton.hidden=false;
+        await royalCourt.farewell('king',sideNames[actor.side]+' wins',describe(king.coord),0,false);
+        skipButton.hidden=true;
+      }
+    }
   } else {
     updateTurnUI();
     statusTitle.textContent=checkNotice||succession||sideNames[turn]+' to move';
@@ -993,6 +1022,8 @@ async function executeMove(move) {
     if(check)lastAction.textContent+=' · '+checkNotice;
   }
   controls.enabled=true; interactionLocked=false;
+  reserve.moved(actor.side);plies++;
+  updateLedger();filterLevel();
   drawMap();
   cursor={...actor.coord};
   info.textContent=gameOver?'Match concluded':'Use ‹ › or [ ] to browse pieces';
@@ -1003,14 +1034,6 @@ function updateTurnUI(){
   turnCard.classList.toggle('obsidian',turn==='black');
 }
 
-function tone(freq,duration,type='sine',volume=.03){
-  try{
-    audioContext ||= new (window.AudioContext||window.webkitAudioContext)();
-    const osc=audioContext.createOscillator(),gain=audioContext.createGain();
-    osc.type=type; osc.frequency.value=freq; gain.gain.setValueAtTime(volume,audioContext.currentTime); gain.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+duration);
-    osc.connect(gain).connect(audioContext.destination); osc.start(); osc.stop(audioContext.currentTime+duration);
-  }catch{}
-}
 function fanfare(){ [0,140,280,430].forEach((d,i)=>setTimeout(()=>tone([262,330,392,523][i],.35,'triangle',.05),d)); }
 
 function pointerCoords(event){
@@ -1066,6 +1089,112 @@ const destinations=document.querySelector('#destinations');
 const mapPanel=document.querySelector('#map'),flat=document.querySelector('#flat');
 mapPanel.hidden=!mapOnly;
 flat.hidden=mapOnly;
+const royalCourt = createImperialCourt(tween);
+const tone = royalCourt.tone;
+const {weights,tally,scout,charges} = window.ImperialPosition;
+const reserve = charges();
+const scoutButton=document.querySelector('#scout');
+const balance=document.querySelector('#balance');
+const intel=document.querySelector('#intel');
+const lines=document.querySelector('#lines');
+const rays=new THREE.Group();
+effectGroup.add(rays);
+let plies=0, advice=null;
+function updateLedger(){
+  const {white,black,lead}=tally(pieces);
+  const score=lead===0?'Material even':(lead>0?'Ivory':'Obsidian')+' +'+Math.abs(lead);
+  document.querySelector('#move-no').textContent='Move '+(1+Math.floor(Math.max(0,plies-(gameOver?1:0))/2));
+  document.querySelector('#lead').textContent=score;
+  document.querySelector('#crowns').textContent=empire?'♚ '+white.counts.king+' / '+black.counts.king:'';
+  document.querySelector('#summary').textContent=score;
+  const body=balance.querySelector('tbody');
+  body.replaceChildren();
+  function row(values){
+    const tr=body.insertRow();
+    for(const v of values)tr.insertCell().textContent=v;
+  }
+  for(const [kind,value] of Object.entries(weights))
+    row([kind==='king'?'Royals':pieceNames[kind],value||'—',white.counts[kind],black.counts[kind]]);
+  row(['Material','',white.total,black.total]);
+  hintLabel();
+}
+function hintLabel(){
+  const wait=reserve.wait(turn);
+  scoutButton.disabled=gameOver||interactionLocked||(!advice&&wait>0);
+  scoutButton.textContent=gameOver?'Game over':advice?(intel.hidden?'Show · H':'Hide · H'):
+    wait?'Hint in '+wait:'Hint · H';
+}
+function clearIntel(){
+  advice=null;
+  intel.hidden=true;
+  lines.replaceChildren();
+  for(const item of [...rays.children]){
+    item.geometry.dispose();item.material.dispose();rays.remove(item);
+  }
+  layers.forEach(b=>b.classList.remove('lit'));
+}
+function pointRay(a,b,color){
+  const origin=worldPos(a),end=worldPos(b);
+  origin.y+=.51;end.y+=.51;
+  const axis=end.clone().sub(origin),length=axis.length();
+  axis.normalize();
+  for(const tip of [false,true]){
+    const shape=tip?new THREE.ConeGeometry(.145,.36,12):new THREE.CylinderGeometry(.032,.032,length-.3,8);
+    const obj=new THREE.Mesh(shape,new THREE.MeshBasicMaterial({color,transparent:true,opacity:.93,depthTest:false,depthWrite:false}));
+    obj.position.copy(origin).addScaledVector(axis,tip?length-.22:(length-.3)/2);
+    obj.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis);
+    obj.renderOrder=23;
+    rays.add(obj);
+  }
+}
+function refreshIntel(){
+  rays.visible=!intel.hidden&&mapPanel.hidden;
+  for(const [i,button] of layers.entries())button.classList.toggle('lit',!intel.hidden&&
+    !!advice?.some(({p,m})=>[p.coord.z,m.coord.z,m.capture.coord.z].includes(i)));
+}
+function reveal(){
+  if(gameOver||interactionLocked)return;
+  if(advice){
+    intel.hidden=!intel.hidden;
+    hintLabel();drawMap();return;
+  }
+  if(reserve.wait(turn))return;
+  const found=scout(pieces,turn,legalMoves,pseudoMoves,court);
+  lines.replaceChildren();
+  intel.hidden=false;
+  if(!found.length){
+    lines.textContent='No immediate captures or checks against you. Hint retained.';
+    drawMap();return;
+  }
+  advice=found;
+  reserve.spend(turn);
+  for(const {p,m,check} of advice){
+    const danger=p.side!==turn;
+    const row=document.createElement('div');
+    row.className=danger?'danger':'chance';
+    const label=document.createElement('b');
+    label.textContent=check?'Check':danger?'Danger':'Capture';
+    row.append(label);
+    function link(piece,c){
+      const button=document.createElement('button');
+      button.textContent=piece+' '+describe(c).replace(' · level ',' / L');
+      bind(button,()=>{if(!interactionLocked)showCursor({...c})});
+      row.append(button);
+    }
+    link(title(p),p.coord);
+    row.append(' → ');
+    link(title(m.capture),m.capture.coord);
+    if(m.enPassant){row.append(' via ');link('',m.coord)}
+    lines.append(row);
+    pointRay(p.coord,m.coord,danger?0xff5264:0xffce56);
+  }
+  hintLabel();drawMap();
+}
+bind(scoutButton,reveal);
+bind(document.querySelector('#dismiss'),()=>{intel.hidden=true;hintLabel();drawMap()});
+bind(document.querySelector('#ledger'),()=>balance.showModal());
+balance.querySelector('button').onclick=()=>balance.close();
+
 function toggleMap(){
   if(mapOnly||interactionLocked)return;
   mapPanel.hidden=!mapPanel.hidden;
@@ -1074,6 +1203,7 @@ function toggleMap(){
   drawMap();
 }
 function drawMap(){
+  refreshIntel();
   layers.forEach(b=>b.classList.toggle('reachable',highlights.some(h=>h.move.coord.z===Number(b.dataset.layer))));
   if(mapPanel.hidden)return;
   const grid=document.querySelector('#squares');
@@ -1085,6 +1215,10 @@ function drawMap(){
     const move=highlights.find(h=>coordKey(h.move.coord)===key)?.move;
     const b=document.createElement('button');
     b.className=[(x+y)%2?'':'dark',p?.side,p?.emperor?'ruler':'',p&&p===selected?'chosen':'',move?'available':'',move?.capture?'enemy':''].filter(Boolean).join(' ');
+    if(!intel.hidden)for(const {p:source,m} of advice||[]){
+      if([source.coord,m.coord,m.capture.coord].some(v=>coordKey(v)===key))
+        b.classList.add(source.side===turn?'chance':'danger');
+    }
     b.textContent=p?symbols[p.type]:move?'•':'';
     b.title=describe(c)+(p?' · '+sideNames[p.side]+' '+title(p):'')+(move?moveLabel(move):'');
     b.setAttribute('aria-label',b.title);
@@ -1096,6 +1230,18 @@ function drawMap(){
     });
     grid.append(b);
   }
+  if(!intel.hidden)for(const {p,m} of advice||[]){
+    if(p.coord.z!==activeLevel||m.coord.z!==activeLevel)continue;
+    const dx=m.coord.x-p.coord.x, dy=p.coord.y-m.coord.y;
+    const bar=document.createElement('span');
+    bar.setAttribute('aria-hidden','true');
+    bar.className='attack-line '+(p.side===turn?'chance':'danger');
+    bar.style.left=(p.coord.x+.5)*12.5+'%';
+    bar.style.top=(7.5-p.coord.y)*12.5+'%';
+    bar.style.width=Math.hypot(dx,dy)*12.5+'%';
+    bar.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
+    grid.append(bar);
+  }
 }
 bind(flat,toggleMap);
 function markLevel(z){
@@ -1106,7 +1252,7 @@ function markLevel(z){
 }
 function filterLevel(){
   if(!empire)return;
-  for(const p of pieces) p.group.visible=!solo||p.coord.z===activeLevel;
+  for(const p of pieces) p.group.visible=p.alive&&(!solo||p.coord.z===activeLevel);
   for(const g of boardGroup.children)g.visible=!solo||g.userData.layer===activeLevel;
   for(const h of highlights)h.mesh.visible=!solo||h.move.coord.z===activeLevel;
 }
@@ -1200,12 +1346,13 @@ for(const [id,fn] of Object.entries({prev:()=>browse(-1),next:()=>browse(1),conf
   'zoom-in':()=>view('+'),'zoom-out':()=>view('-'),home:()=>view('home')}))bind(document.querySelector('#'+id),fn);
 const arrows={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,1],arrowdown:[0,-1]};
 window.addEventListener('keydown',e=>{
-  if(e.target===destinations||promotionDialog.open)return;
+  if(e.target===destinations||promotionDialog.open||balance.open)return;
   if(interactionLocked&&e.key===' '&&!dialog.open&&!matchDialog.open){e.preventDefault();if(!e.repeat)skipScene=true;return}
   if(dialog.open||matchDialog.open||e.altKey||e.ctrlKey||e.metaKey||interactionLocked)return;
   const k=e.key.toLowerCase();
   if((k==='enter'||k===' ')&&e.target.closest?.('button'))return;
-  if(k in arrows){
+  if(k==='h'){if(!e.repeat)reveal()}
+  else if(k in arrows){
     const [dx,dy]=arrows[k];
     if(e.shiftKey)translate(new THREE.Vector3(dx,dy,0).applyQuaternion(camera.quaternion).multiplyScalar(.45));
     else if(!gameOver)showCursor({x:THREE.MathUtils.clamp(cursor.x+dx,0,7),y:THREE.MathUtils.clamp(cursor.y+dy,0,7),z:cursor.z});
@@ -1233,6 +1380,7 @@ function resize(){
 window.addEventListener('resize',resize);
 
 function animate(now){
+  if(mapOnly)return;
   requestAnimationFrame(animate);
   const dt=clock.getElapsedTime();
   for(const p of pieces) if(p.alive&&!interactionLocked&&p!==selected) {
@@ -1251,6 +1399,7 @@ function animate(now){
 
 buildBoard();
 setupPieces();
+updateLedger();
 drawMap();
 resize();
 animate(performance.now());

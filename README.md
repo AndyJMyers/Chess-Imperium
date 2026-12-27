@@ -6,9 +6,19 @@
 
 ## Run
 
-Double-click `index.html` in a browser. Keep `engine.js`, `app.js` and `styles.css` beside it. The game runs offline without a server. Ivory moves first. No start command is needed.
+Double-click `index.html` in a browser. Extract the whole folder first. Keep `engine.js`, `position.js`, `court.js`, `app.js`, `styles.css` and the `portraits` folder together. The game runs offline without a server. Ivory moves first. No start command is needed.
 
 Tap Map or press M to select pieces and destinations on an overhead board. Dots beside level numbers indicate legal destinations. If WebGL 2 is unavailable the map opens automatically and moves happen without 3D animations.
+
+## Reading the position
+
+Select the material score to see both armies by piece, current points and surviving royals. A pawn is worth 1, a knight or bishop 3, a rook 5 and a queen 9. Promotion changes the balance immediately. These conventional weights are provisional on eight levels. The crown counters show Ivory first and Obsidian second. Kings carry no material points. Checkmate decides the winner even when the losing army has more material.
+
+Press **H** or tap **Hint** to reveal up to two immediate lines. Red shows the highest priority threat to your side, gold your most valuable available capture. Check comes first, then the emperor, vassals and material. Ties favour a cheaper attacker. No search of replies is performed. A highlighted trade may still be a trap.
+
+The 3D arrows cross levels. The map shows rings and same-level arrows. Tap an endpoint in the report to visit its level. For en passant the arrow points at the landing square. Both sides start charged. An empty scan is free. Reopen or hide a report until you move. Spend a hint on your first turn and it returns on your fourth, independently of your opponent.
+
+**Theatre** plays a duel for the attacker and a brief illustrated scene for the fallen piece. Royal succession and checkmate have separate endings. The portraits are allegorical scenes shared by both armies. **Quick play** resolves moves immediately and is the initial setting for reduced motion. A browser without WebGL uses instant play. Toggle sound separately. Both settings persist when local storage is available.
 
 ## Match types
 
@@ -48,3 +58,8 @@ The marshals collect the fallen piece on its level. Press Space during a move or
 - W/A/S/D orbit the camera, Shift + arrows pan, + and − zoom, and Home restores the opening view.
 
 Both modes include animated captures and stretcher-bearing marshals.
+
+
+## Regression checks
+
+Run `node tests/match.cjs` from the repository root. The test uses the bundled Three.js with a simulated DOM and clock. It exercises movement, scoring, independent hint cooldowns, map play, six duel paths, royal succession, cross-level check and en passant. Check rendering and audio separately in a browser.

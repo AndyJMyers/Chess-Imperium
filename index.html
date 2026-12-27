@@ -24,6 +24,16 @@
         </div>
       </header>
 
+      <div id="statebar" aria-label="Match position">
+        <button id="ledger" aria-haspopup="dialog" title="Inspect material and surviving royals">
+          <span id="move-no"></span><strong id="lead"></strong><span id="crowns"></span>
+        </button>
+        <div class="switches">
+          <button id="scout" title="Show major threats and captures (H)">Hint · H</button>
+          <button id="audio" title="Toggle sound effects"></button>
+          <button id="theatre" title="Switch between full capture scenes and instant play"></button>
+        </div>
+      </div>
       <section id="viewport" aria-label="Interactive three-dimensional chess board">
         <div class="layer-rail" aria-label="Board layers">
           <span class="rail-title">LEVEL</span>
@@ -73,6 +83,14 @@
           <div class="spinner"></div>
           <span>Marshals are preparing the field…</span>
         </div>
+        <div id="intel" class="glass" hidden aria-live="polite">
+          <div id="lines"></div>
+          <button id="dismiss" aria-label="Hide lines">×</button>
+        </div>
+        <div id="tableau" hidden aria-live="polite">
+          <div class="portrait"></div>
+          <div class="caption"><small></small><strong></strong><em></em><output></output></div>
+        </div>
         <button id="skip" hidden>Skip animation · Space</button>
       </section>
 
@@ -101,11 +119,24 @@
         <button type="button" class="formation" id="empire">Empire · 256 pieces<small>Eight starting boards. Capture seven opposing royals, then checkmate the last emperor.</small></button>
       </form>
     </dialog>
+    <dialog id="balance">
+      <button class="dialog-close" aria-label="Close">×</button>
+      <p class="eyebrow">The balance of power</p>
+      <h2 id="summary"></h2>
+      <table>
+        <thead><tr><th>Survivors</th><th>Value</th><th>Ivory</th><th>Obsidian</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="guide">Material uses conventional chess values as a rough guide. Royals are counted separately. King safety, mobility and immediate threats can outweigh a points lead.</p>
+    </dialog>
     <dialog id="rules-dialog">
       <button class="dialog-close" aria-label="Close">×</button>
       <p><strong>The ideal game takes five minutes to explain, a lifetime to master and never interferes with a good conversation.</strong></p>
       <p class="eyebrow">Controls</p>
       <div class="guide">
+        <p><b>Position.</b> Tap the material lead to see remaining pieces and separate royal counts. Points measure material only.</p>
+        <p><b>Hint or H.</b> Red marks danger and gold marks a capture for you. Tap either endpoint in the report to visit its level. Lines show immediate threats, not a forecast. Each side recharges after three of its own moves. A blank scan costs nothing. H toggles the same report until you move.</p>
+        <p><b>Theatre.</b> Switch to Quick play for instant moves. Space skips the current scene. Sound can be muted independently.</p>
         <p><b>Map or M</b> shows a clickable overhead view. Pick a level, then a piece and a highlighted square. Dots beside level numbers show where moves are available.</p>
         <p><b>[ and ]</b> cycle through your pieces, then legal moves. <b>Enter or Space</b> selects or moves. <b>Esc</b> cancels.</p>
         <p><b>Arrows</b> move one square along files and ranks. Up increases the rank. <b>1–8</b> choose a level. <b>Page Up / Down</b> step between levels.</p>
@@ -141,13 +172,15 @@
       }
       window.addEventListener('error', event => {
         if (event.target.tagName === 'SCRIPT' || !window.ChessEngine) {
-          startupError('Keep engine.js and app.js beside index.html and reopen the game.');
+          startupError('Keep engine.js, position.js, court.js and app.js beside index.html and reopen the game.');
         } else if (event.message) {
           startupError(event.message);
         }
       }, true);
     </script>
     <script src="./engine.js"></script>
+    <script src="./position.js"></script>
+    <script src="./court.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>
