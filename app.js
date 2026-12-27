@@ -1016,6 +1016,9 @@ async function executeMove(move) {
       }
     }
   } else {
+    if(succession&&!skipScene&&royalCourt.show()){
+      await coronation(fallen.side,describe(survivors[0].coord));
+    }
     updateTurnUI();
     statusTitle.textContent=checkNotice||succession||sideNames[turn]+' to move';
     statusCopy.textContent=check?'Move the royal, block the attack or capture the attacker.':'Choose a piece, then select one of its illuminated destinations.';
@@ -1091,6 +1094,7 @@ mapPanel.hidden=!mapOnly;
 flat.hidden=mapOnly;
 const royalCourt = createImperialCourt(tween);
 const tone = royalCourt.tone;
+const coronation = createCoronation(tone);
 const {weights,tally,scout,charges} = window.ImperialPosition;
 const reserve = charges();
 const scoutButton=document.querySelector('#scout');
@@ -1370,7 +1374,14 @@ window.addEventListener('keydown',e=>{
 });
 document.querySelector('#reset-button').addEventListener('click',()=>location.reload());
 const dialog=document.querySelector('#rules-dialog');
-document.querySelector('#rules-button').addEventListener('click',()=>dialog.showModal());
+document.querySelector('#rules-button').addEventListener('click',()=>{
+  if(!interactionLocked)dialog.showModal();
+});
+for(const [id,side] of [['ivory-rite','white'],['obsidian-rite','black']]){
+  document.querySelector('#'+id).addEventListener('click',()=>{
+    if(!interactionLocked)coronation(side,'Preview');
+  });
+}
 document.querySelector('#rules-dialog .dialog-close').addEventListener('click',()=>dialog.close());
 
 function resize(){

@@ -119,6 +119,14 @@
         <button type="button" class="formation" id="empire">Empire · 256 pieces<small>Eight starting boards. Capture seven opposing royals, then checkmate the last emperor.</small></button>
       </form>
     </dialog>
+    <dialog id="coronation" aria-label="Imperial coronation">
+      <div class="proscenium">
+        <div class="shadow-stage" aria-hidden="true"></div>
+        <img alt="">
+        <header><small></small><strong></strong><em></em></header>
+      </div>
+      <button>Skip · Space</button>
+    </dialog>
     <dialog id="balance">
       <button class="dialog-close" aria-label="Close">×</button>
       <p class="eyebrow">The balance of power</p>
@@ -132,6 +140,12 @@
     <dialog id="rules-dialog">
       <button class="dialog-close" aria-label="Close">×</button>
       <p><strong>The ideal game takes five minutes to explain, a lifetime to master and never interferes with a good conversation.</strong></p>
+      <p class="eyebrow">Coronations · Preview</p>
+      <div id="rites">
+        <button id="obsidian-rite">Obsidian · By my own hand</button>
+        <button id="ivory-rite">Ivory · By the grace of Heaven</button>
+      </div>
+      <p class="guide">In Empire, Obsidian takes the crown and Ivory kneels before the Patriarch. The succession rules are the same for both. Quick play skips the ceremony. Preview either without changing the match.</p>
       <p class="eyebrow">Controls</p>
       <div class="guide">
         <p><b>Position.</b> Tap the material lead to see remaining pieces and separate royal counts. Points measure material only.</p>
@@ -172,7 +186,7 @@
       }
       window.addEventListener('error', event => {
         if (event.target.tagName === 'SCRIPT' || !window.ChessEngine) {
-          startupError('Keep engine.js, position.js, court.js and app.js beside index.html and reopen the game.');
+          startupError('Keep engine.js, position.js, court.js, coronation.js and app.js beside index.html and reopen the game.');
         } else if (event.message) {
           startupError(event.message);
         }
@@ -181,6 +195,7 @@
     <script src="./engine.js"></script>
     <script src="./position.js"></script>
     <script src="./court.js"></script>
+    <script src="./coronation.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

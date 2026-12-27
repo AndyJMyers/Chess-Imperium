@@ -6,7 +6,7 @@
 
 ## Run
 
-Double-click `index.html` in a browser. Extract the whole folder first. Keep `engine.js`, `position.js`, `court.js`, `app.js`, `styles.css` and the `portraits` folder together. The game runs offline without a server. Ivory moves first. No start command is needed.
+Double-click `index.html` in a browser. Extract the whole folder first. Keep `engine.js`, `position.js`, `court.js`, `coronation.js`, `app.js`, `styles.css` and the `portraits` folder together. The game runs offline without a server. Ivory moves first. No start command is needed.
 
 Tap Map or press M to select pieces and destinations on an overhead board. Dots beside level numbers indicate legal destinations. If WebGL 2 is unavailable the map opens automatically and moves happen without 3D animations.
 
@@ -19,6 +19,8 @@ Press **H** or tap **Hint** to reveal up to two immediate lines. Red shows the h
 The 3D arrows cross levels. The map shows rings and same-level arrows. Tap an endpoint in the report to visit its level. For en passant the arrow points at the landing square. Both sides start charged. An empty scan is free. Reopen or hide a report until you move. Spend a hint on your first turn and it returns on your fourth, independently of your opponent.
 
 **Theatre** plays a duel for the attacker and a brief illustrated scene for the fallen piece. Royal succession and checkmate have separate endings. The portraits are allegorical scenes shared by both armies. **Quick play** resolves moves immediately and is the initial setting for reduced motion. A browser without WebGL uses instant play. Toggle sound separately. Both settings persist when local storage is available.
+
+In Empire with Theatre enabled, a new Emperor receives the crown after succession. Obsidian’s heir crowns himself. Ivory’s heir kneels before the Patriarch. Both ceremonies follow the same succession rules. Open **Controls & rules** to watch either ceremony during a game, even in map mode. Press Space, Escape or Skip to return to play.
 
 ## Match types
 

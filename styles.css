@@ -233,3 +233,18 @@ dialog small { color: #78827b; }
 .attack-line { position:absolute; pointer-events:none; height:3px; transform-origin:0 50%; color:#ffce56; background:currentColor; box-shadow:0 0 4px #111 }
 .attack-line.danger { color:#ff525e }
 .attack-line:after { content:''; position:absolute; right:6px; top:-4px; border-left:8px solid currentColor; border-block:5px solid transparent }
+
+/* The coronation is a miniature widescreen theatre, even in portrait orientation. */
+#coronation { width:min(98vw,170dvh,1440px); max-width:none; max-height:none; background:#060811; padding:0; border:1px solid #d5ad5d; overflow:hidden; border-radius:4px }
+#coronation::backdrop { background:#02030afa }
+.proscenium { position:relative; aspect-ratio:16/9; overflow:hidden; container-type:inline-size }
+#coronation :is(.shadow-stage,svg,img,header) { position:absolute; inset:0; width:100%; height:100% }
+#coronation img { object-fit:cover }
+#coronation header { display:flex; flex-direction:column; justify-content:flex-end; padding:4%; color:#fff2cf; background:linear-gradient(transparent 46%,#040914ed); text-shadow:0 2px 6px black }
+#coronation small { color:#ffdc91; font:600 1.5cqw sans-serif; text-transform:uppercase; letter-spacing:.22em }
+#coronation strong { font:normal 5cqw/1.25 Georgia,serif }
+#coronation em { font:italic 2.5cqw Georgia,serif }
+#coronation button { position:absolute; right:1.6%; top:3%; background:#100e18df; color:#ffe7b5; border:1px solid #b78a41; border-radius:20px; font-size:12px; padding:6px 12px; cursor:pointer }
+#rites { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 20px }
+#rites button { background:#211725; color:#ffde9a; border:1px solid #a87a39; padding:10px; cursor:pointer; border-radius:5px }
+#rites button:last-child { background:#12243a }

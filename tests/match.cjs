@@ -12,6 +12,8 @@ class El {
  removeEventListener(){}
  fire(k,e={}){for(const f of this.events[k]||[])f(e)}
  getRootNode(){return this}
+ showModal(){this.open=true;this.shown=(this.shown||0)+1}
+ close(){this.open=false}
  focus(){}
  closest(){return null}
  querySelector(k){return this[k]??=new El()}
@@ -22,9 +24,9 @@ class El {
 function start(empire,gl){
  let now=0, frame;
  const doc=new El();doc['#intel']=Object.assign(new El(),{hidden:true});
- const ctx=vm.createContext(Object.assign(new El(),{console,URLSearchParams,document:doc,performance:{now:()=>now},requestAnimationFrame:f=>frame=f,location:{search:empire?'':'?classic'},matchMedia:()=>({matches:false}),devicePixelRatio:1, Image:El,setTimeout,clearTimeout}));
+ const ctx=vm.createContext(Object.assign(new El(),{console,URLSearchParams,document:doc,performance:{now:()=>now},cancelAnimationFrame:()=>{},requestAnimationFrame:f=>frame=f,location:{search:empire?'':'?classic'},matchMedia:()=>({matches:false}),devicePixelRatio:1, Image:El,setTimeout,clearTimeout}));
  ctx.window=ctx;
- for(const file of ['engine.js','position.js','court.js','app.js']){
+ for(const file of ['engine.js','position.js','court.js','coronation.js','app.js']){
  let src=fs.readFileSync(file,'utf8');
  if(file==='app.js'){
  if(gl)src=src.replace('const mapOnly=!renderer;','const mapOnly=false;').replace('if(mapOnly)renderer=', 'if(!renderer)renderer=');
@@ -82,10 +84,30 @@ function start(empire,gl){
    assert.equal(a.occupancy.size,255);
    assert.equal(doc['#tableau'].hidden,true);
    if(type==='king'){
+     assert.equal(doc['#coronation'].shown,1);
+     assert.equal(doc['#coronation'].open,false);
+     assert.equal(doc['#coronation'].header.strong.textContent,'By my own hand');
      assert.equal(a.court('black').length,7);
      assert.equal(a.court('black').filter(p=>p.emperor).length,1);
      assert.equal(doc['#lead'].textContent,'Material even');
    }
+ }
+ // Replays in map mode can be interrupted without affecting the match.
+ {
+   const {api:a,doc}=start(true,false);
+   const before=[...a.occupancy.entries()];
+   const rite=doc['#coronation'];
+   doc['#ivory-rite'].fire('click');
+   assert.equal(rite.header.strong.textContent,'By the grace of Heaven');
+   assert.equal(rite.open,true);
+   rite.fire('keydown',{key:' ',preventDefault(){},stopPropagation(){}});
+   assert.equal(rite.open,false);
+   doc['#obsidian-rite'].fire('click');
+   assert.equal(rite.shown,2);
+   rite.button.fire('click');
+   assert.equal(rite.open,false);
+   assert.deepEqual([...a.occupancy.entries()],before);
+   assert.equal(a.turn,'white');
  }
  // Genuine cross-level check from a rook. A last royal can never be taken.
  {
