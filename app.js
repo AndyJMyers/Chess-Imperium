@@ -12,7 +12,17 @@ const lastAction = document.querySelector('#last-action');
 
 const SIZE = 8;
 let empire=window.location?.search!=='?classic';
-document.querySelector('#mode').textContent=(empire?'Empire':'Classic')+' · New match';
+let boardCount=8,setCount=empire?8:1;
+// Prefer both outer boards when possible. Otherwise repeat a uniform
+// block starting at level one, e.g. three sets on six boards use 1,3,5.
+function deployment(boards,sets){
+  if(!Number.isInteger(boards)||boards<1||boards>8||
+     !Number.isInteger(sets)||sets<1||sets>boards)return null;
+  if(sets===1)return [0];
+  const stride=(boards-1)%(sets-1)===0?(boards-1)/(sets-1):boards/sets;
+  if(!Number.isInteger(stride))return null;
+  return Array.from({length:sets},(_,i)=>i*stride);
+}
 let solo=false,activeLevel=0;
 const isolate=document.querySelector('#isolate');
 const royals=document.querySelector('#royals');
@@ -28,24 +38,37 @@ const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
 const openingCamera=empire?new THREE.Vector3(-8,12,-20):new THREE.Vector3(-5,12,-13);
 camera.position.copy(openingCamera);
 
-const canvas = document.createElement('canvas');
-const context = canvas.getContext('webgl2', { antialias:true, alpha:true });
-let renderer;
-if(context){
-  try {renderer=new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: true });}
-  catch(error){console.warn(error)}
+const canvas=document.createElement('canvas');
+function createRenderer(){
+  for(const antialias of [true,false]){
+    try{
+      const context=canvas.getContext('webgl2',{antialias,alpha:true});
+      if(!context||context.isContextLost?.())continue;
+      const gl=new THREE.WebGLRenderer({canvas,context,antialias,alpha:true});
+      gl.setPixelRatio(Math.min(window.devicePixelRatio,2));
+      gl.shadowMap.enabled=!empire;
+      gl.shadowMap.type=THREE.PCFSoftShadowMap;
+      gl.outputColorSpace=THREE.SRGBColorSpace;
+      gl.toneMapping=THREE.ACESFilmicToneMapping;
+      gl.toneMappingExposure=1.15;
+      return gl;
+    }catch(error){console.warn(error)}
+  }
+  return null;
 }
-const mapOnly=!renderer;
-if(mapOnly)renderer={domElement:canvas,shadowMap:{},setPixelRatio(){},setSize(){},render(){}};
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = !empire;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
-viewport.prepend(renderer.domElement);
+let renderer=createRenderer(),contextLost=false,software=null;
+viewport.prepend(canvas);
+function activeRenderer(){
+  return renderer&&!contextLost?renderer:software;
+}
+function startSoftware(){
+  if(software||!window.createSoftwareRenderer)return;
+  software=window.createSoftwareRenderer(THREE);
+  if(software)viewport.prepend(software.surface);
+}
+if(!renderer)startSoftware();
 
-const controls = new OrbitControls(camera, renderer.domElement);
+const controls = new OrbitControls(camera,canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.minDistance = 7;
@@ -101,9 +124,11 @@ const mats = {
 };
 
 function coordKey(c) { return `${c.x},${c.y},${c.z}`; }
-function inBounds(c) { return c.x >= 0 && c.x < SIZE && c.y >= 0 && c.y < SIZE && c.z >= 0 && c.z < SIZE; }
+function inside(c,boards) { return c.x >= 0 && c.x < SIZE && c.y >= 0 && c.y < SIZE && c.z >= 0 && c.z < boards; }
+function inBounds(c) { return inside(c,boardCount); }
 function worldPos(c) { return new THREE.Vector3((c.x - 3.5) * CELL, c.z * LAYER_GAP + .09, (c.y - 3.5) * CELL); }
 function describe(c) { return `${String.fromCharCode(65 + c.x)}${c.y + 1} · level ${c.z + 1}`; }
+
 
 function mesh(geometry, material, y = 0) {
   const m = new THREE.Mesh(geometry, material);
@@ -205,14 +230,14 @@ function addPiece(type, side, coord) {
 
 function setupPieces() {
   const order = ['rook','knight','bishop','queen','king','bishop','knight','rook'];
-  for(let z=0;z<(empire?SIZE:1);z++) for (let x=0;x<SIZE;x++) {
+  for(const z of deployment(boardCount,setCount)) for (let x=0;x<SIZE;x++) {
     addPiece(order[x], 'white', { x, y: 0, z });
     addPiece('pawn', 'white', { x, y: 1, z });
     addPiece('pawn', 'black', { x, y: 6, z });
     addPiece(order[x], 'black', { x, y: 7, z });
   }
   if(empire){
-    isolate.hidden=royals.hidden=false;
+    royals.hidden=false;
     for(const side of ['white','black']) crown(court(side)[0]);
     report();
     statusCopy.textContent='Select an ivory piece. Use Solo to see one level at a time.';
@@ -240,7 +265,7 @@ function report(){
   if(!empire)return;
   royals.textContent=['white','black'].map(side=>{
     const living=court(side), ruler=living.find(p=>p.emperor);
-    return (side==='white'?'Ivory':'Obsidian')+' '+living.length+'/8 · '+(ruler?'Emperor '+describe(ruler.coord):'Fallen');
+    return (side==='white'?'Ivory':'Obsidian')+' '+living.length+'/'+setCount+' · '+(ruler?'Emperor '+describe(ruler.coord):'Fallen');
   }).join('\n');
 }
 
@@ -414,7 +439,7 @@ function selectPiece(piece) {
   prompt.textContent='Move by level · '+moves.length+' destinations';
   prompt.value='';
   destinations.append(prompt);
-  for(let z=0;z<SIZE;z++){
+  for(let z=0;z<boardCount;z++){
     const group=document.createElement('optgroup');
     group.label='Level '+(z+1)+(z===piece.coord.z?' · current':'');
     let count=0;
@@ -431,7 +456,7 @@ function selectPiece(piece) {
   destinations.onchange=()=>{
     if(destinations.value===''||selected!==piece)return;
     const move=moves[Number(destinations.value)];
-    canvas.focus({preventScroll:true});
+    focusBoard();
     executeMove(move);
   };
   const vertical=document.querySelector('#vertical');
@@ -476,8 +501,8 @@ const skipButton=document.querySelector('#skip');
 function skip(){skipScene=true;silenceScene()}
 skipButton.addEventListener('click',skip);
 function tween(duration, update, ease=t=>1-Math.pow(1-t,3)) {
-  if(mapOnly||skipScene){update(1);return Promise.resolve()}
-  return new Promise(resolve=>tweens.push({start:performance.now(),duration,update,ease,resolve}));
+  if(skipScene){update(1);return Promise.resolve()}
+  return new Promise((resolve,reject)=>tweens.push({start:performance.now(),duration,update,ease,resolve,reject}));
 }
 function cue(text){
   info.textContent=text;
@@ -891,7 +916,7 @@ async function duel(actor,victim,spot){
 }
 
 async function bearers(victim,spot){
-  const fatigue=Math.min(1,Math.max(0,((empire?256:32)-occupancy.size-1)/(empire?24:10)));
+  const fatigue=Math.min(1,Math.max(0,(setCount*32-occupancy.size-1)/(empire?24:10)));
   const eye=camera.position.clone(),focus=controls.target.clone();
   const wide=spot.clone().add(new THREE.Vector3(1.48,2.1,Math.max(5,10.6/camera.aspect)));
   const pickup=spot.clone().add(new THREE.Vector3(1.48,.5,0));
@@ -1022,16 +1047,64 @@ async function promote(p){
   p.group.rotation.y=p.side==='white'?0:Math.PI;
   pieceGroup.add(p.group);
   p.group.traverse(o=>{if(o.isMesh){o.userData.piece=p;pickables.push(o)}});
-  canvas.focus({preventScroll:true});
+  focusBoard();
+}
+
+// A menu request during a move finishes the scene first, so saves and
+// the computer opponent always see a complete position.
+let pendingAction=null;
+function afterMove(action){
+  if(!interactionLocked)return action();
+  pendingAction=action;
+  skip();
 }
 
 async function executeMove(move) {
   if(!selected||interactionLocked) return;
   if(move.capture?.type==='king'&&court(move.capture.side).length===1)return;
+  const before=snapshot();
+  const reopenTools=!ui('tactics').hidden;
   interactionLocked=true; controls.enabled=false;
   ui('tactics').hidden=true;
   ui('tools').setAttribute('aria-expanded','false');
-  ui('save').disabled=ui('mode').disabled=ui('reset-button').disabled=ui('tools').disabled=true;
+  let failed=false;
+  try{
+    await playMove(move);
+  }catch(error){
+    console.error('Move interrupted',error);
+    failed=true;
+  }finally{
+    interactionLocked=false;
+    controls.enabled=true;
+    skipButton.hidden=true;
+    ui('pageant').hidden=true;
+    viewport.classList.toggle('ceremony',false);
+    ui('tactics').hidden=!reopenTools;
+    ui('tools').setAttribute('aria-expanded',String(reopenTools));
+  }
+  const action=pendingAction;
+  pendingAction=null;
+  if(failed){
+    tweens.length=0;
+    effectGroup.clear();effectGroup.add(marker);
+    launch(before);
+    toolsPanel(reopenTools);
+    info.textContent='Animation interrupted · Previous position restored';
+    if(computerTurn())menu();
+    else action?.();
+    return;
+  }
+  ply++;
+  syncView();
+  applyOpacity();
+  drawMap();
+  info.textContent=gameOver?'Match concluded':'Use ‹ › or [ ] to browse pieces';
+  save();
+  action?.();
+  schedule();
+}
+
+async function playMove(move){
   const actor=selected;
   markLevel(move.coord.z);
   actor.group.visible=true;
@@ -1042,10 +1115,9 @@ async function executeMove(move) {
   clearHighlights();
   const targetPos=worldPos(move.coord);
   occupancy.delete(coordKey(from));
-  skipScene=mapOnly;
-  skipButton.hidden=mapOnly;
-  const restoreMap=!mapPanel.hidden&&!mapOnly;
-  if(restoreMap)mapPanel.hidden=true;
+  skipScene=!activeRenderer();
+  skipButton.hidden=skipScene;
+  if(!skipScene)showMap(false);
   const facing=actor.group.rotation.y;
   actor.group.rotation.order='YXZ';
   if(move.capture){
@@ -1098,21 +1170,12 @@ async function executeMove(move) {
     statusTitle.textContent=checkNotice||succession||sideNames[turn]+' to move';
     statusCopy.textContent=check?'Move the royal, block the attack or capture the attacker.':'Choose a piece, then select one of its illuminated destinations.';
     if(check)lastAction.textContent+=' · '+checkNotice;
-    if(!skipScene||mapOnly){
+    if(!skipScene||!activeRenderer()){
       if(check)play('check');
       else if(move.promotion&&!succession)play('promotion');
     }
   }
-  skipButton.hidden=true;
-  if(restoreMap)mapPanel.hidden=false;
-  controls.enabled=true; interactionLocked=false;
-  ui('save').disabled=ui('mode').disabled=ui('reset-button').disabled=ui('tools').disabled=false;
-  ply++;
-  applyOpacity();
-  drawMap();
   cursor={...actor.coord};
-  info.textContent=gameOver?'Match concluded':'Use ‹ › or [ ] to browse pieces';
-  save();schedule();
 }
 
 function updateTurnUI(){
@@ -1132,12 +1195,13 @@ function tone(freq,duration,type='sine',volume=.03){
 }
 
 function pointerCoords(event){
-  const r=renderer.domElement.getBoundingClientRect();
+  const r=canvas.getBoundingClientRect();
   pointer.set(((event.clientX-r.left)/r.width)*2-1,-((event.clientY-r.top)/r.height)*2+1);
 }
 function onPick(event){
   if(computerTurn())return;
   if(interactionLocked||gameOver) return;
+  if(mapOpen)return;
   pointerCoords(event); raycaster.setFromCamera(pointer,camera);
   const hits=raycaster.intersectObjects(pickables,false);
   const hit=hits.find(h=>h.object.visible && h.object.userData.piece?.alive!==false && h.object.userData.piece?.group.visible!==false);
@@ -1165,9 +1229,9 @@ function hint(){
 
 canvas.tabIndex=0;
 canvas.setAttribute('aria-label','Chess board. Use brackets to browse and Enter to select.');
-renderer.domElement.addEventListener('pointerdown',e=>{ canvas.focus({preventScroll:true}); pointerStart=e.isPrimary?{x:e.clientX,y:e.clientY}:null; });
+canvas.addEventListener('pointerdown',e=>{ canvas.focus({preventScroll:true}); pointerStart=e.isPrimary?{x:e.clientX,y:e.clientY}:null; });
 canvas.addEventListener('pointercancel',()=>pointerStart=null);
-renderer.domElement.addEventListener('pointerup',e=>{
+canvas.addEventListener('pointerup',e=>{
   if(!pointerStart) return;
   const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);
   pointerStart=null;
@@ -1183,14 +1247,55 @@ let cursor={x:0,y:0,z:0};
 const layers=[...document.querySelectorAll('.layer-button')];
 const destinations=document.querySelector('#destinations');
 const mapPanel=document.querySelector('#map'),flat=document.querySelector('#flat');
-mapPanel.hidden=!mapOnly;
-flat.hidden=mapOnly;
+// Cinematics temporarily hide the map. Keep the requested view independent
+// of the overlay so the player's last choice survives the animation.
+let mapOpen=!activeRenderer();
+const symbols={pawn:'♟',knight:'♞',bishop:'♝',rook:'♜',queen:'♛',king:'♚'};
+function showMap(show){
+  mapPanel.hidden=!show;
+  canvas.hidden=show;
+  if(software)software.surface.hidden=show||activeRenderer()!==software;
+  ui('graphics-notice').hidden=!!activeRenderer();
+}
+function ensure3D(){
+  if(activeRenderer())return true;
+  if(!contextLost)renderer=createRenderer();
+  if(!renderer||contextLost)startSoftware();
+  if(activeRenderer()){resize();return true}
+  ui('graphics-notice').textContent='The browser could not create a drawing surface. Try reopening the game in another browser.';
+  return false;
+}
+canvas.addEventListener('webglcontextlost',event=>{
+  event.preventDefault();
+  contextLost=true;
+  startSoftware();
+  if(software){
+    resize();showMap(!mapPanel.hidden);
+    return;
+  }
+  if(interactionLocked)skip();
+  mapOpen=true;
+  syncView();drawMap();
+});
+canvas.addEventListener('webglcontextrestored',()=>{
+  contextLost=false;
+  resize();showMap(!mapPanel.hidden);
+});
+function syncView(){
+  isolate.hidden=boardCount===1;
+  flat.setAttribute('aria-pressed',String(mapOpen));
+  flat.textContent=mapOpen?'3D':'Map';
+  isolate.textContent=mapOpen||solo?'All':'Solo';
+  isolate.title=mapOpen||solo?'Show all levels in 3D (F)':'Show this level alone (F)';
+  if(interactionLocked)return;
+  showMap(mapOpen);
+  filterLevel();
+}
 function toggleMap(){
-  if(mapOnly||interactionLocked)return;
-  mapPanel.hidden=!mapPanel.hidden;
-  flat.setAttribute('aria-pressed',String(!mapPanel.hidden));
-  flat.textContent=mapPanel.hidden?'Map':'3D';
-  drawMap();
+  if(mapOpen&&!ensure3D())return;
+  mapOpen=!mapOpen;
+  syncView();
+  if(!interactionLocked)drawMap();
 }
 function drawMap(){
   drawAtlas();
@@ -1198,7 +1303,6 @@ function drawMap(){
   if(mapPanel.hidden)return;
   const grid=document.querySelector('#squares');
   document.querySelector('#map-title').textContent='Level '+(activeLevel+1)+' · '+(gameOver?'Match over':sideNames[turn]+(selected?' · '+title(selected):' to move'));
-  const symbols={pawn:'♟',knight:'♞',bishop:'♝',rook:'♜',queen:'♛',king:'♚'};
   grid.replaceChildren();
   for(let y=7;y>=0;y--)for(let x=0;x<8;x++){
     const c={x,y,z:activeLevel},key=coordKey(c),p=occupancy.get(key);
@@ -1227,7 +1331,10 @@ function markLevel(z){
 }
 function filterLevel(){
   for(const p of pieces) p.group.visible=!solo||p.coord.z===activeLevel;
-  for(const g of boardGroup.children)g.visible=!solo||g.userData.layer===activeLevel;
+  for(const g of boardGroup.children){
+    const z=g.userData.layer;
+    g.visible=z===undefined?!solo&&boardCount>1:z<boardCount&&(!solo||z===activeLevel);
+  }
   for(const h of highlights)h.mesh.visible=!solo||h.move.coord.z===activeLevel;
 }
 function showCursor(c){
@@ -1283,7 +1390,7 @@ function translate(delta){
 }
 function level(z){
   if(interactionLocked)return;
-  z=THREE.MathUtils.clamp(z,0,7);
+  z=THREE.MathUtils.clamp(z,0,boardCount-1);
   translate(new THREE.Vector3(0,z*LAYER_GAP+.45,0).sub(controls.target));
   if(!gameOver) showCursor({...cursor,z});
   else markLevel(z);
@@ -1292,10 +1399,11 @@ function view(key){
   if(interactionLocked)return;
   if(key==='home'){
     camera.position.copy(openingCamera);
-    controls.target.set(0,empire?5.3:3.2,0);
+    controls.target.set(0,boardCount===8&&!empire?3.2:.575+(boardCount-1)*.675,0);
     if(LAYER_GAP!==1.35){
-      camera.position.sub(controls.target).multiplyScalar((7*LAYER_GAP+8)/17.45);
-      controls.target.y+=(LAYER_GAP-1.35)*3.5;
+      const span=boardCount-1;
+      camera.position.sub(controls.target).multiplyScalar((span*LAYER_GAP+8)/(span*1.35+8));
+      controls.target.y+=(LAYER_GAP-1.35)*span/2;
       camera.position.add(controls.target);
     }
   }else{
@@ -1307,15 +1415,19 @@ function view(key){
   }
   controls.update();
 }
+function focusBoard(){
+  (canvas.hidden?viewport:canvas).focus({preventScroll:true});
+}
 function bind(button,fn){
-  button.addEventListener('click',e=>{fn();if(e.detail)canvas.focus({preventScroll:true})});
+  button.addEventListener('click',e=>{fn();if(e.detail)focusBoard()});
 }
 layers.forEach(b=>bind(b,()=>level(Number(b.dataset.layer))));
 function toggleSolo(){
-  if(interactionLocked)return;
-  solo=!solo;
-  isolate.textContent=solo?'All':'Solo';
-  filterLevel();
+  if(boardCount===1||!ensure3D())return;
+  solo=!mapOpen&&!solo;
+  mapOpen=false;
+  syncView();
+  if(!interactionLocked)drawMap();
 }
 bind(isolate,toggleSolo);
 for(const [id,fn] of Object.entries({prev:()=>browse(-1),next:()=>browse(1),confirm:choose,cancel,
@@ -1325,8 +1437,10 @@ window.addEventListener('keydown',e=>{
   if(e.target===destinations||promotionDialog.open||e.target.tagName==='INPUT')return;
   if(ui('mixer').open)return;
   if(interactionLocked&&e.key===' '&&!dialog.open&&!matchDialog.open){e.preventDefault();if(!e.repeat)skip();return}
-  if(dialog.open||matchDialog.open||e.altKey||e.ctrlKey||e.metaKey||interactionLocked)return;
+  if(dialog.open||matchDialog.open||e.altKey||e.ctrlKey||e.metaKey)return;
   const k=e.key.toLowerCase();
+  if(interactionLocked&&k!=='f'&&k!=='m')return;
+  if(e.repeat&&(k==='f'||k==='m'))return;
   if((k==='enter'||k===' ')&&e.target.closest?.('button'))return;
   if(k in arrows){
     const [dx,dy]=arrows[k];
@@ -1337,12 +1451,12 @@ window.addEventListener('keydown',e=>{
   else if(k==='escape')cancel();
   else if(k==='f')toggleSolo();
   else if(k==='m')toggleMap();
-  else if(/^[1-8]$/.test(k))level(Number(k)-1);
+  else if(/^[1-8]$/.test(k)&&Number(k)<=boardCount)level(Number(k)-1);
   else if(k==='pageup'||k==='pagedown')level(cursor.z+(k==='pageup'?1:-1));
   else if(['w','a','s','d','+','=','-','home'].includes(k))view(k==='='?'+':k);
   else return;
   e.preventDefault();
-  canvas.focus({preventScroll:true});
+  focusBoard();
 });
 const dialog=document.querySelector('#rules-dialog');
 document.querySelector('#rules-button').addEventListener('click',()=>dialog.showModal());
@@ -1350,9 +1464,10 @@ document.querySelector('#rules-dialog .dialog-close').addEventListener('click',(
 
 function resize(){
   const w=viewport.clientWidth,h=viewport.clientHeight;
-  camera.aspect=w/h; camera.updateProjectionMatrix(); renderer.setSize(w,h,false);
+  camera.aspect=w/h; camera.updateProjectionMatrix(); activeRenderer()?.setSize(w,h,false);
 }
 window.addEventListener('resize',resize);
+if(window.ResizeObserver)new ResizeObserver(resize).observe(viewport);
 
 function animate(now){
   requestAnimationFrame(animate);
@@ -1364,12 +1479,13 @@ function animate(now){
   }
   for(let i=tweens.length-1;i>=0;i--){
     const tw=tweens[i],raw=skipScene?1:THREE.MathUtils.clamp((now-tw.start)/tw.duration,0,1);
-    tw.update(tw.ease(raw));
+    try{tw.update(tw.ease(raw))}
+    catch(error){tweens.splice(i,1);tw.reject(error);continue}
     if(raw>=1){tweens.splice(i,1);tw.resolve();}
   }
   highlights.forEach((h,i)=>{h.mesh.rotation.z=dt*(h.move.capture?-1.5:1)+(i*.2);h.mesh.material.opacity=.58+Math.sin(dt*3+i)*.22;});
   if(!interactionLocked)controls.update();
-  renderer.render(scene,camera);
+  if(!canvas.hidden)activeRenderer()?.render(scene,camera);
 }
 
 const ui=id=>document.querySelector('#'+id);
@@ -1389,7 +1505,7 @@ function candidates(side){
   for(const p of pieces){
     if(!p.alive||p.side!==side)continue;
     for(const m of legalMoves(p)){
-      const centre=({x,y,z})=>Math.abs(x-3.5)+Math.abs(y-3.5)+Math.abs(z-3.5);
+      const centre=({x,y,z})=>Math.abs(x-3.5)+Math.abs(y-3.5)+Math.abs(z-(boardCount-1)/2);
       const gain=(m.capture?prices[m.capture.type]:0)+(m.promotion?9:0);
       const position=(centre(p.coord)-centre(m.coord))*.09+(m.castle?.7:0)
         +(p.type==='pawn'?(m.coord.y-p.coord.y)*(side==='white'?1:-1)*.11:0);
@@ -1467,7 +1583,7 @@ function decide(){
   return shortlist.sort(best)[0];
 }
 function schedule(){
-  if(!started||thinking||gameOver||!computerTurn()||matchDialog.open)return;
+  if(!started||interactionLocked||thinking||gameOver||!computerTurn()||matchDialog.open)return;
   thinking=true;
   statusTitle.textContent=opponent+' is thinking…';
   setTimeout(()=>{
@@ -1480,19 +1596,24 @@ function schedule(){
 
 const saveKey='chess-imperium.v1';
 function snapshot(){
-  return {version:1,empire,opponent,human,turn,ply,activeLevel,
+  return {version:2,boardCount,setCount,empire,opponent,human,turn,ply,activeLevel,
     army:pieces.filter(p=>p.alive).map(({type,side,coord,emperor,hasMoved})=>
       ({type,side,coord,emperor:!!emperor,hasMoved:!!hasMoved})),
     ep:enPassant?.pawn.coord||null,last:lastAction.textContent};
 }
+function savedLayout(s){
+  return s.version===1?{boardCount:8,setCount:s.empire?8:1}:s;
+}
 function valid(s){
-  if(!s||s.version!==1||typeof s.empire!=='boolean'||!Object.hasOwn(profiles,s.opponent)||
+  if(!s||![1,2].includes(s.version))return false;
+  const {boardCount:boards,setCount:sets}=savedLayout(s);
+  if(!deployment(boards,sets)||s.empire!==(sets>1)||!Object.hasOwn(profiles,s.opponent)||
     !['white','black'].includes(s.human)||!['white','black'].includes(s.turn)||
-    !Number.isSafeInteger(s.ply)||s.ply<0||!Number.isInteger(s.activeLevel)||s.activeLevel<0||s.activeLevel>7||
-    !Array.isArray(s.army)||s.army.length>(s.empire?256:32)||typeof s.last!=='string')return false;
+    !Number.isSafeInteger(s.ply)||s.ply<0||!Number.isInteger(s.activeLevel)||s.activeLevel<0||s.activeLevel>=boards||
+    !Array.isArray(s.army)||s.army.length>sets*32||typeof s.last!=='string')return false;
   const seen=new Set();
   for(const p of s.army){
-    if(!p?.coord||![p.coord.x,p.coord.y,p.coord.z].every(Number.isInteger)||!inBounds(p.coord)||
+    if(!p?.coord||![p.coord.x,p.coord.y,p.coord.z].every(Number.isInteger)||!inside(p.coord,boards)||
       !Object.hasOwn(prices,p.type)||!['white','black'].includes(p.side)||typeof p.hasMoved!=='boolean'||
       typeof p.emperor!=='boolean'||(p.emperor&&p.type!=='king')||seen.has(coordKey(p.coord)))return false;
     seen.add(coordKey(p.coord));
@@ -1500,7 +1621,7 @@ function valid(s){
   if(s.ep&&!s.army.some(p=>p.type==='pawn'&&p.side!==s.turn&&coordKey(p.coord)===coordKey(s.ep)))return false;
   return ['white','black'].every(side=>{
     const royals=s.army.filter(p=>p.side===side&&p.type==='king');
-    return royals.length>=1&&royals.length<=(s.empire?8:1)&&royals.filter(p=>p.emperor).length===Number(s.empire);
+    return royals.length>=1&&royals.length<=sets&&royals.filter(p=>p.emperor).length===Number(s.empire);
   });
 }
 function stored(){
@@ -1518,6 +1639,40 @@ function download(){
   a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));
   a.download='Chess-Imperium-'+s.ply+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
+function describeLayout(boards,sets){
+  return boards+(boards===1?' board':' boards')+' · '+sets+(sets===1?' set':' sets');
+}
+function previewLayout(){
+  const boards=Number(ui('boards').value),sets=Number(ui('sets').value);
+  const filled=deployment(boards,sets);
+  const preview=ui('deployment');
+  preview.replaceChildren();
+  for(let z=0;z<boards;z++){
+    const level=document.createElement('span');
+    level.textContent=String(z+1);
+    if(filled.includes(z))level.className='occupied';
+    preview.append(level);
+  }
+  ui('formation-summary').textContent=(sets>1?'Empire':'Classic')+' · '+sets*16+' pieces per side\n'+
+    (sets===1?'Starts on board 1':'Starting boards '+filled.map(z=>z+1).join(', '));
+}
+function setupLayout(boards,preferred){
+  ui('boards').value=String(boards);
+  const selector=ui('sets');
+  selector.replaceChildren();
+  let choice=1;
+  for(let n=1;n<=boards;n++){
+    if(!deployment(boards,n))continue;
+    const option=document.createElement('option');
+    option.value=option.textContent=String(n);
+    selector.append(option);
+    if(n<=preferred)choice=n;
+  }
+  selector.value=String(choice);
+  previewLayout();
+}
+ui('boards').onchange=()=>setupLayout(Number(ui('boards').value),Number(ui('sets').value));
+ui('sets').onchange=previewLayout;
 function configure(){
   ui('army').disabled=ui('opponent').value==='local';
   ui('brief').textContent=profiles[ui('opponent').value];
@@ -1528,29 +1683,39 @@ function menu(){
   ui('resume').hidden=!s;
   ui('back-game').hidden=!started;
   ui('export').hidden=!started&&!s;
-  if(s)ui('resume').textContent='Resume '+(s.empire?'Empire':'Classic')+' · '+(s.opponent==='local'?'Two players':s.opponent)+' · '+s.ply+(s.ply===1?' turn':' turns');
+  if(s){
+    const layout=savedLayout(s);
+    ui('resume').textContent='Resume '+describeLayout(layout.boardCount,layout.setCount)+' · '+(s.opponent==='local'?'Two players':s.opponent)+' · '+s.ply+(s.ply===1?' turn':' turns');
+  }
   ui('storage').textContent=s?'Starting or loading a match replaces the autosave. Download it first to keep a copy.':'Progress saves after each turn in this browser.';
   configure();
   silenceScene();sounds.get('score')?.pause();
   matchDialog.showModal();
+  matchDialog.scrollTop=0;
 }
 function launch(s){
   if(interactionLocked)return;
+  const layout=s?savedLayout(s):{boardCount:Number(ui('boards').value),setCount:Number(ui('sets').value)};
+  if(!deployment(layout.boardCount,layout.setCount))return;
   if(!s&&stored()&&!window.confirm('Start a new match and replace your autosave?'))return;
   clearHighlights();marker.visible=false;
   for(const p of pieces)p.group.traverse(o=>{if(o.isMesh&&o.geometry!==shoeShape)o.geometry.dispose()});
   pieceGroup.clear();pieces.length=0;pickables.length=0;occupancy.clear();
-  empire=s?s.empire:ui('formation').value==='empire';
+  boardCount=layout.boardCount;setCount=layout.setCount;
+  empire=setCount>1;
+  layers.forEach(b=>b.hidden=Number(b.dataset.layer)>=boardCount);
+  ui('spacing').disabled=boardCount===1;
   opponent=s?s.opponent:ui('opponent').value;
   human=s?s.human:ui('army').value;
   turn=s?.turn||'white';ply=s?.ply||0;
-  activeLevel=s?.activeLevel||0;solo=false;isolate.textContent='Solo';
+  activeLevel=s?.activeLevel||0;
   cursor={x:0,y:0,z:activeLevel};
   enPassant=null;gameOver=false;checkNotice='';
   royals.hidden=!empire;
-  isolate.hidden=mapOnly;
-  renderer.shadowMap.enabled=!empire;
-  openingCamera.set(...(empire?[-8,12,-20]:[-5,12,-13]));
+  ensure3D();
+  if(renderer)renderer.shadowMap.enabled=!empire;
+  if(empire)openingCamera.set(-5-(boardCount-1)*3/7,12,-12-boardCount);
+  else openingCamera.set(-5,12,-13);
   if(opponent!=='local'&&human==='black'){
     openingCamera.x*=-1;openingCamera.z*=-1;
   }
@@ -1566,11 +1731,11 @@ function launch(s){
     }
   }else setupPieces();
   started=true;matchDialog.close();play('score');
-  ui('mode').textContent=(empire?'Empire':'Classic')+' · Menu';
+  ui('mode').title=(empire?'Empire':'Classic')+' · '+describeLayout(boardCount,setCount);
   ui('confirm').textContent='Select';
   ui('tactics').hidden=true;ui('tools').setAttribute('aria-expanded','false');
-  ui('formation').value=empire?'empire':'classic';ui('opponent').value=opponent;ui('army').value=human;
-  mapPanel.hidden=!mapOnly;flat.textContent='Map';flat.setAttribute('aria-pressed',String(mapOnly));
+  setupLayout(boardCount,setCount);
+  ui('opponent').value=opponent;ui('army').value=human;
   restoreView();report();markLevel(activeLevel);
   const state=positionStatus(turn);
   gameOver=!state.playable;
@@ -1581,7 +1746,7 @@ function launch(s){
   statusCopy.textContent=opponent==='local'?'Local match · Select a piece.':'You command the '+sideNames[human]+' against the '+opponent+'.';
   lastAction.textContent=s?.last||'Ivory moves first · Select a piece to begin.';
   info.textContent=gameOver?'Match concluded':'Use ‹ › or [ ] to browse pieces';
-  drawMap();save();canvas.focus();schedule();
+  drawMap();save();focusBoard();schedule();
 }
 const opacity=Array(8).fill(100);
 const overlays=new THREE.Group();
@@ -1642,7 +1807,7 @@ function drawAtlas(){
   if(ui('tactics').hidden||interactionLocked)return;
   const atlas=ui('atlas');atlas.replaceChildren();
   const targets=new Set(highlights.map(h=>coordKey(h.move.coord)));
-  for(let z=0;z<8;z++){
+  for(let z=0;z<boardCount;z++){
     const b=document.createElement('button'),grid=document.createElement('span');
     b.textContent='L'+(z+1);b.className=z===activeLevel?'current':'';
     b.title='Focus level '+(z+1);
@@ -1659,26 +1824,30 @@ function spaceLevels(gap){
   const old=LAYER_GAP;LAYER_GAP=gap;
   for(const g of boardGroup.children){
     if(g.userData.layer!==undefined)g.position.y=(gap-1.35)*g.userData.layer;
-    else{g.scale.y=(7*gap+.1)/9.55;g.position.y=3.5*gap+.125}
+    else{g.scale.y=((boardCount-1)*gap+.1)/9.55;g.position.y=(boardCount-1)*gap/2+.125}
   }
   for(const p of pieces)if(p.alive)p.group.position.copy(worldPos(p.coord));
   for(const h of highlights){h.mesh.position.copy(worldPos(h.move.coord));h.mesh.position.y+=.08}
   if(marker.visible){marker.position.copy(worldPos(cursor));marker.position.y+=.11}
-  const offset=camera.position.clone().sub(controls.target).multiplyScalar((7*gap+8)/(7*old+8));
-  controls.target.y+=(gap-old)*3.5;
+  const span=boardCount-1;
+  const offset=camera.position.clone().sub(controls.target).multiplyScalar((span*gap+8)/(span*old+8));
+  controls.target.y+=(gap-old)*span/2;
   camera.position.copy(controls.target).add(offset);controls.update();overlay();
 }
 function restoreView(){
   if(interactionLocked)return;
   opacity.fill(100);applyOpacity();
   ui('threats').checked=false;ui('paths').checked=true;ui('spacing').value=135;
-  solo=false;isolate.textContent='Solo';filterLevel();
+  solo=false;mapOpen=!activeRenderer();syncView();
   spaceLevels(1.35);view('home');drawMap();
 }
 function toolsPanel(show){
   ui('tactics').hidden=!show;ui('tools').setAttribute('aria-expanded',String(show));drawAtlas();
 }
-ui('tools').onclick=()=>toolsPanel(ui('tactics').hidden);
+ui('tools').onclick=()=>{
+  const show=ui('tactics').hidden;
+  afterMove(()=>toolsPanel(show));
+};
 ui('dismiss').onclick=()=>toolsPanel(false);
 ui('normal-view').onclick=restoreView;
 ui('spacing').oninput=e=>spaceLevels(Number(e.target.value)/100);
@@ -1688,11 +1857,13 @@ ui('opacity').oninput=e=>{
   ui('opacity-label').textContent='Level '+(activeLevel+1)+' opacity · '+opacity[activeLevel]+'%';
 };
 ui('paths').onchange=overlay;ui('threats').onchange=drawMap;
-ui('opacity').disabled=ui('spacing').disabled=ui('paths').disabled=mapOnly;
 ui('opponent').onchange=configure;
-ui('mode').onclick=menu;
-ui('save').onclick=()=>{if(save())info.textContent='Match saved · '+ply+(ply===1?' turn':' turns');else if(!interactionLocked)download()};
-ui('reset-button').onclick=()=>{if(!interactionLocked){if(!save())download();menu()}};
+ui('mode').onclick=()=>afterMove(menu);
+ui('save').onclick=()=>afterMove(()=>{
+  if(save())info.textContent='Match saved · '+ply+(ply===1?' turn':' turns');
+  else download();
+});
+ui('reset-button').onclick=()=>afterMove(()=>{if(!save())download();menu()});
 ui('back-game').onclick=()=>matchDialog.close();
 ui('resume').onclick=()=>{const s=stored();if(s)launch(s)};
 ui('enter').onclick=()=>launch(null);
@@ -1807,8 +1978,8 @@ function equip(g,type,side){
 
 async function ceremony(royal,winningSide=null){
   const finale=!!winningSide;
-  if(skipScene||mapOnly){
-    if(mapOnly)play(finale?'mate':'crown');
+  if(skipScene){
+    if(!activeRenderer())play(finale?'mate':'crown');
     return;
   }
   const origin=worldPos(royal.coord),eye=camera.position.clone(),focus=controls.target.clone();
@@ -1884,7 +2055,8 @@ async function ceremony(royal,winningSide=null){
 }
 soundControls();
 buildBoard();
-ui('formation').value=empire?'empire':'classic';
+syncView();
+setupLayout(boardCount,setCount);
 ui('opponent').value='local';
 ui('army').value='white';
 menu();
@@ -1892,5 +2064,5 @@ drawMap();
 resize();
 animate(performance.now());
 loading.classList.add('hidden');
-lastAction.textContent=mapOnly?'3D unavailable · Select an ivory piece on the map.':'Ivory moves first · Click an ivory piece or press ] to browse.';
+lastAction.textContent='Ivory moves first · Click an ivory piece or press ] to browse.';
 })();

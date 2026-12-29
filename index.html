@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101513" />
     <title>Chess Imperium</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=controls-2" />
   </head>
   <body>
     <main id="game-shell">
@@ -17,7 +17,7 @@
             <h1>Chess <span>Imperium</span></h1>
           </div>
         </div>
-        <nav class="actions">
+        <nav class="actions" aria-label="Game menu">
           <button id="mode">Menu</button><button id="save">Save</button><button id="tools" aria-expanded="false">Battlefield</button>
           <button id="audio-settings">Sound</button>
         </nav>
@@ -27,7 +27,7 @@
         </div>
       </header>
 
-      <section id="viewport" aria-label="Interactive three-dimensional chess board">
+      <section id="viewport" tabindex="-1" aria-label="Interactive three-dimensional chess board">
         <div id="proclamation" hidden role="status"></div>
         <div id="pageant" hidden><small id="edict"></small><strong id="honour"></strong></div>
         <aside id="tactics" class="glass" hidden>
@@ -42,6 +42,7 @@
           <button id="normal-view">Restore default view</button>
         </aside>
         <div class="layer-rail" aria-label="Board layers">
+          <div class="level-list">
           <span class="rail-title">LEVEL</span>
           <button class="layer-button active" data-layer="0">1</button>
           <button class="layer-button" data-layer="1">2</button>
@@ -51,10 +52,12 @@
           <button class="layer-button" data-layer="5">6</button>
           <button class="layer-button" data-layer="6">7</button>
           <button class="layer-button" data-layer="7">8</button>
-          <button id="isolate" hidden title="Toggle single-level view (F)">Solo</button>
+          </div>
+          <button id="isolate" title="Toggle single-level view (F)">Solo</button>
           <button id="flat" title="Toggle level map (M)" aria-pressed="false">Map</button>
         </div>
         <div id="map" class="glass" hidden>
+          <div id="graphics-notice" role="status" hidden>3D rendering is unavailable. Choose 3D or All to retry.</div>
           <div id="map-title"></div>
           <div id="squares"></div>
         </div>
@@ -63,7 +66,7 @@
           <span class="status-kicker">FIELD REPORT</span>
           <div id="royals" hidden aria-live="polite"></div>
           <strong id="status-title">Select a soldier</strong>
-          <p id="status-copy">Click an ivory piece to inspect its reach across all eight levels.</p>
+          <p id="status-copy">Click an ivory piece to see its moves.</p>
         </div>
 
         <div class="legend glass">
@@ -125,9 +128,14 @@
           <button id="back-game" hidden>Return to board</button>
           <button id="resume" hidden></button>
           <div class="options">
-            <label>Formation<select id="formation"><option value="empire">Empire · 256 pieces</option><option value="classic">Classic · 32 pieces</option></select></label>
-            <label>Opponent<select id="opponent"><option value="local">Local player</option><option>Squire</option><option>Knight</option><option>General</option><option>Emperor</option></select></label>
+            <label>Boards<select id="boards"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+            <label>Piece sets<select id="sets" aria-describedby="formation-summary"></select></label>
+            <label>Opponent<select id="opponent"><option value="local">Local player</option><optgroup label="Computer"><option>Squire</option><option>Knight</option><option>General</option><option>Emperor</option></optgroup></select></label>
             <label>Your army<select id="army" disabled><option value="white">Ivory · first move</option><option value="black">Obsidian · second</option></select></label>
+          </div>
+          <div class="formation-preview">
+            <div id="deployment" aria-hidden="true"></div>
+            <div id="formation-summary" aria-live="polite"></div>
           </div>
           <p id="brief"></p>
           <button id="enter">Enter the Imperium</button>
@@ -143,9 +151,10 @@
       <p><strong>The ideal game takes five minutes to explain, a lifetime to master and never interferes with a good conversation.</strong></p>
       <p class="eyebrow">Controls</p>
       <div class="guide">
-        <p><b>Battlefield</b> shows eight miniature boards. Select one to focus its level and adjust opacity. Turn on red enemy threats, follow move paths or increase level spacing.</p>
+        <p><b>Setup</b> lets you choose 1–8 boards and evenly spaced piece sets. Each set adds 16 pieces per side. Gold marks occupied starting levels in the preview.</p>
+        <p><b>Battlefield</b> shows a miniature of each board. Select one to focus its level and adjust opacity. Turn on red enemy threats, follow move paths or increase level spacing.</p>
         <p><b>Save &amp; exit</b> returns to the menu. Resume continues the latest autosave. Download a save file before starting another match to keep both.</p>
-        <p><b>Map or M</b> shows a clickable overhead view. Pick a level, then a piece and a highlighted square. Dots beside level numbers show where moves are available.</p>
+        <p><b>Map or M</b> shows a clickable overhead view. Pick a level, then a piece and a highlighted square. Dots beside level numbers show where moves are available. Choose <b>3D</b> to return to your previous view or <b>All</b> to show every level.</p>
         <p><b>[ and ]</b> cycle through your pieces, then legal moves. <b>Enter or Space</b> selects or moves. <b>Esc</b> cancels.</p>
         <p><b>Arrows</b> move one square along files and ranks. Up increases the rank. <b>1–8</b> choose a level. <b>Page Up / Down</b> step between levels.</p>
         <p><b>W A S D</b> orbit. <b>Shift + arrows</b> pan. <b>+ / −</b> zoom. <b>Home</b> restores the camera.</p>
@@ -161,7 +170,7 @@
         <p><b>Pawn</b> steps forward, sideways or one level up or down into an empty square. It can advance two ranks on its first move and captures diagonally forward across files or levels.</p>
       </div>
       <div class="guide">
-        <p><b>Check and mate.</b> Classic protects each king from the start. In Empire, each side starts with one emperor and seven vassal kings. If the emperor falls, the lowest surviving king inherits the crown, breaking ties by file then rank. Only a side’s last emperor is protected. Escape check on your turn or lose by checkmate. No legal moves without check is a draw.</p>
+        <p><b>Check and mate.</b> One set gives each side a protected king. With multiple sets, each side has an emperor and one vassal king per additional set. If the emperor falls, the lowest surviving king inherits the crown, breaking ties by file then rank. Only a side’s last emperor is protected. Escape check on your turn or lose by checkmate. No legal moves without check is a draw.</p>
         <p><b>Castling.</b> Move an unmoved king two files towards an unmoved rook on its starting level. The path must be clear and the king cannot start, cross or land under attack.</p>
         <p><b>Promotion.</b> Reach the far rank on any level and choose a queen, rook, bishop or knight.</p>
         <p><b>En passant.</b> Immediately after an opposing pawn advances two ranks, a pawn that attacks the skipped square can capture there, including from a neighbouring level.</p>
@@ -187,6 +196,7 @@
       }, true);
     </script>
     <script src="./engine.js"></script>
-    <script src="./app.js"></script>
+    <script src="./software-renderer.js?v=menus-1"></script>
+    <script src="./app.js?v=controls-2"></script>
   </body>
 </html>

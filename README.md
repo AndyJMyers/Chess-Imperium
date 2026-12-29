@@ -2,11 +2,11 @@
 
 > **The ideal game takes five minutes to explain, a lifetime to master and never interferes with a good conversation.**
 
-**Chess Imperium** is an offline 3D chess game played across eight stacked boards. Start with a classic army of 16 or command 128 pieces per side in Empire mode.
+**Chess Imperium** is an offline 3D chess game played across one to eight stacked boards. Start with a classic army of 16 or command up to 128 pieces per side in Empire mode.
 
 ## Run
 
-Double-click `index.html` in a browser. Keep the `audio/` folder, `engine.js`, `app.js`, `styles.css` and `chess-imperium.png` beside it. The game runs offline. Choose a formation, an opponent and your army, then select **Enter the Imperium**. Ivory moves first.
+Double-click `index.html` in a browser. Keep the `audio/` folder, `engine.js`, `software-renderer.js`, `app.js`, `styles.css` and `chess-imperium.png` beside it. The game runs offline. Choose a formation, an opponent and your army, then select **Enter the Imperium**. Ivory moves first.
 
 ## Opponents
 
@@ -14,29 +14,44 @@ Play with another person on the same device or face the computer as either army.
 
 ## Saving a game
 
-The browser keeps one autosave after each completed turn. Use **Save & exit** to return to the opening screen, then **Resume** to continue. The save includes the army, opponent, turn, royal succession, castling rights and any en passant opportunity.
+The browser keeps one autosave after each completed turn. Use **Save & exit** to return to the opening screen, then **Resume** to continue. The save includes board and set counts, the army, opponent, turn, royal succession, castling rights and any en passant opportunity. Older saves reopen on eight boards. Choosing Menu, Save or Save & exit during an animation finishes the move first.
 
 Use **Menu → Download save** to keep more games or move a match to another browser. Use **Load save file** to open a downloaded JSON file. Local storage can be unavailable or cleared, particularly for private browsing and local files. Keep a downloaded copy of important games.
 
 ## Battlefield
 
-Open **Battlefield** to see all eight levels. Ivory and coral squares show the two armies, gold marks emperors and green marks destinations. Select a miniature to focus its level. Enemy threats appear in red across the overview and on the active board. Move paths connect the selected piece to its destinations. Browse with the bracket keys to isolate a path.
+Open **Battlefield** to see each level. The panel steps aside during animations and reopens afterwards. Ivory and coral squares show the two armies, gold marks emperors and green marks destinations. Select a miniature to focus its level. Enemy threats appear in red across the overview and on the active board. Move paths connect the selected piece to its destinations. Browse with the bracket keys to isolate a path.
 
-Adjust opacity separately for each level, or increase spacing to spread the boards apart. **Restore default view** resets spacing, opacity, camera and overlays. The 3D sliders and paths require WebGL.
+Adjust opacity separately for each level, or increase spacing to spread the boards apart. **Restore default view** resets spacing, opacity, camera and overlays.
 
-Tap Map or press M to select pieces and destinations on an overhead board. Dots beside level numbers indicate legal destinations. If WebGL 2 is unavailable the map opens automatically and moves happen without 3D animations.
+Tap Map or press M to select pieces and destinations on an overhead board. Dots beside level numbers indicate legal destinations. Choose **3D** or press M to return to your previous 3D view. On a multilevel board, choose **All** or press F to close the map and show every level. During a move, your view choice takes effect when the animation finishes.
+
+If WebGL 2 is unavailable, the game automatically draws the same 3D models and animations in software. Lighting is simpler and a full Empire board can run more slowly. In a short window, scroll the numbered levels above the two view buttons.
 
 ## Match types
 
-Empire is the default formation. Open **Menu** to start a new match.
+Choose **Boards** and **Piece sets** before starting a new match. Gold numbers preview the occupied boards. Each set adds 16 pieces per side. One set starts on board 1. Multiple sets span the first and last boards at equal intervals when possible. Otherwise they repeat at equal intervals starting on board 1. The menu excludes uneven arrangements.
+
+| Boards | Available sets |
+|---|---|
+| 1 | 1 |
+| 2 | 1, 2 |
+| 3 | 1, 2, 3 |
+| 4 | 1, 2, 4 |
+| 5 | 1, 2, 3, 5 |
+| 6 | 1, 2, 3, 6 |
+| 7 | 1, 2, 3, 4, 7 |
+| 8 | 1, 2, 4, 8 |
+
+Two sets on eight boards start on 1 and 8. Three sets on six boards start on 1, 3 and 5. All empty boards are playable.
 
 - Classic starts all 32 pieces on level 1. Checkmate the opposing king to win.
-- Empire starts 32 pieces on each of eight levels. Each side has one emperor on level 1 and seven vassal kings. Gold rings mark the emperor. All eight royals move like kings. If the emperor falls, the surviving king on the lowest current level succeeds, with ties decided by file A to H and then rank 1 to 8. Capture seven opposing royals, then checkmate the last emperor.
-- In Empire, press F or tap Solo to isolate one level. Choose other levels with 1–8 or the level buttons. Press F again or tap All to restore the full view. All levels remain in play.
+- Empire uses multiple sets. Each side has one emperor on level 1 and a vassal king for each additional set. Gold rings mark the emperor. If the emperor falls, the surviving king on the lowest current level succeeds, with ties decided by file A to H and then rank 1 to 8. Checkmate the last emperor to win.
+- On multilevel boards, press F or tap Solo to isolate one level. Choose other levels with 1–8 or the level buttons. Press F again or tap All to restore the full view. All levels remain in play.
 
 ## Royal protection and special moves
 
-Each side gains protection independently. In Classic the king is protected from the opening move. In Empire, royals can move into danger and be captured until only one remains on their side. The last emperor is protected immediately, even when the other side still has all eight royals.
+Each side gains protection independently. In Classic the king is protected from the opening move. In Empire, royals can move into danger and be captured until only one remains on their side. The last emperor is protected immediately, even when the other side still has multiple royals.
 
 An attack on a protected royal is check. Only moves that leave that royal safe are legal. Threats count across every level, including hidden ones. With no legal reply, check is checkmate. A side with no legal moves and no check draws by stalemate.
 
@@ -48,7 +63,7 @@ An attack on a protected royal is check. Only moves that leave that royal safe a
 
 Select any piece and open **Move by level** to choose a destination. The list includes captures and all reachable levels. Rooks travel straight up or down, bishops follow diagonals involving rank or file and height, and queens combine both. Kings can step to any neighbouring cube. Knights can jump one or two levels as part of their 2–1–0 leap.
 
-Pawns can step one empty square forwards, left, right, up or down. They can advance two clear ranks on their first move and capture diagonally forwards. Select a piece and use the ↑ or ↓ move buttons for a legal move directly between adjacent levels. In Empire, the starting ranks fill every level, so advance a pawn into open space first.
+Pawns can step one empty square forwards, left, right, up or down. They can advance two clear ranks on their first move and capture diagonally forwards. Select a piece and use the ↑ or ↓ move buttons for a legal move directly between adjacent levels. If every level starts occupied, advance a pawn into open space first.
 
 Pieces march to their destinations. Each capture has its own close-up. The queen summons the surviving friendly knight closest to the target by straight-line distance in board squares across all levels. The knight returns to its square without spending a turn. If none survive, a royal guard appears for the scene only.
 
@@ -67,6 +82,6 @@ The marshals collect the fallen piece on its level. Press Space during a move or
 
 Each piece has two randomly chosen attack sequences. Watch for the pawn's spinning sword, the rook's barrage and the bishop's circle of lightning. As casualties mount, the marshals slow down and eventually need a breather before they can carry the stretcher away.
 
-Imperial succession brings a coronation. Checkmate ends with the fallen ruler surrendering the crown. Space or **Skip animation** returns to the board without changing the outcome. The 2D fallback omits the cinematic scenes.
+Imperial succession brings a coronation. Checkmate ends with the fallen ruler surrendering the crown. Space or **Skip animation** returns to the board without changing the outcome.
 
 Open **Sound settings** on the opening screen or **Sound** during play. Adjust the orchestra, battlefield effects and royal herald independently. Set a slider to zero to mute that channel. Herald captions have their own switch. This browser remembers your preferences across matches.
