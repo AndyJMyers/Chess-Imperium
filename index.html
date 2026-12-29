@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101513" />
     <title>Chess Imperium</title>
-    <link rel="stylesheet" href="./styles.css?v=controls-2" />
+    <link rel="stylesheet" href="./styles.css?v=chronicle-2" />
   </head>
   <body>
     <main id="game-shell">
@@ -93,15 +93,26 @@
           <span>Marshals are preparing the field…</span>
         </div>
         <button id="skip" hidden>Skip animation · Space</button>
+        <button id="stop-replay" hidden>End replay</button>
       </section>
 
       <footer>
         <button id="reset-button" class="quiet-button">Save &amp; exit</button>
+        <button id="history">History &amp; stats</button>
         <p id="last-action" aria-live="polite">Loading the board…</p>
         <button id="rules-button" class="quiet-button">Controls &amp; rules</button>
       </footer>
     </main>
 
+    <dialog id="chronicle" aria-labelledby="book-title">
+      <header><div><span class="eyebrow">Match record</span><h2 id="book-title">Battle chronicle</h2></div>
+        <button id="close-book">Return to board</button></header>
+      <table><thead><tr><th>Battle statistics</th><th>Ivory</th><th>Obsidian</th></tr></thead><tbody id="stats"></tbody></table>
+      <div class="book-actions"><button id="undo">Undo</button><button id="replay-all">Replay all</button>
+        <label><input id="captures-only" type="checkbox"> Captures only</label></div>
+      <p id="book-note" role="status"></p>
+      <ol id="moves" aria-label="Move history"></ol>
+    </dialog>
     <dialog id="mixer" aria-label="Sound settings">
       <form method="dialog">
         <h2>Sounds of the court</h2>
@@ -121,10 +132,11 @@
         <button class="formation" value="knight">Knight</button>
       </form>
     </dialog>
-    <dialog id="match-dialog" aria-label="Chess Imperium">
-      <div class="court">
-        <img src="./chess-imperium.png" alt="Chess Imperium">
-        <div class="setup">
+    <dialog id="match-dialog" class="opening" aria-label="Chess Imperium">
+      <div class="court" id="court">
+        <div class="banner"><img src="./chess-imperium.png" alt="Chess Imperium"></div>
+        <button id="begin">Skip intro</button>
+        <div class="setup" id="setup" hidden>
           <button id="back-game" hidden>Return to board</button>
           <button id="resume" hidden></button>
           <div class="options">
@@ -138,6 +150,7 @@
             <div id="formation-summary" aria-live="polite"></div>
           </div>
           <p id="brief"></p>
+          <label id="undo-option"><input id="allow-undo" type="checkbox" checked> Allow undo</label>
           <button id="enter">Enter the Imperium</button>
           <p id="storage" role="status"></p>
           <button id="export">Download save</button> <button id="import">Load save file</button>
@@ -197,6 +210,6 @@
     </script>
     <script src="./engine.js"></script>
     <script src="./software-renderer.js?v=menus-1"></script>
-    <script src="./app.js?v=controls-2"></script>
+    <script src="./app.js?v=chronicle-2"></script>
   </body>
 </html>

@@ -8,6 +8,8 @@
 
 Double-click `index.html` in a browser. Keep the `audio/` folder, `engine.js`, `software-renderer.js`, `app.js`, `styles.css` and `chess-imperium.png` beside it. The game runs offline. Choose a formation, an opponent and your army, then select **Enter the Imperium**. Ivory moves first.
 
+The title theme starts with the banner and continues into setup after ten seconds. **Skip intro** goes straight to setup. If your browser blocks autoplay, select **Play music** or interact with the options to start the theme.
+
 ## Opponents
 
 Play with another person on the same device or face the computer as either army. Squire occasionally chooses a random legal move. Knight favours material and promotions. General weighs threats, exposed pieces and immediate mates. Emperor also compares a shortlist of moves against likely replies. All computer players promote to queen.
@@ -17,6 +19,12 @@ Play with another person on the same device or face the computer as either army.
 The browser keeps one autosave after each completed turn. Use **Save & exit** to return to the opening screen, then **Resume** to continue. The save includes board and set counts, the army, opponent, turn, royal succession, castling rights and any en passant opportunity. Older saves reopen on eight boards. Choosing Menu, Save or Save & exit during an animation finishes the move first.
 
 Use **Menu → Download save** to keep more games or move a match to another browser. Use **Load save file** to open a downloaded JSON file. Local storage can be unavailable or cleared, particularly for private browsing and local files. Keep a downloaded copy of important games.
+
+## History and replay
+
+Open **History & stats** to compare the armies and review each move with its board levels. Replay one move, the whole sequence or just the captures. **End replay** restores the live position and camera. The computer waits while you review the game.
+
+Leave **Allow undo** checked during setup to take back a move from the history panel. Against the computer this also takes back its reply. Undo removes those moves from the record and updates the autosave. New saves include the history. For older saves the record begins when you resume.
 
 ## Battlefield
 
@@ -79,6 +87,8 @@ The marshals collect the fallen piece on its level. Press Space during a move or
 - W/A/S/D orbit the camera, Shift + arrows pan, + and − zoom, and Home restores the opening view.
 
 ## Spectacle and sound
+
+The opening theme crossfades into the orchestral score over four seconds when you start or resume a match, or as the theme ends. A more urgent orchestral passage accompanies captures, check and the closing stages of battle.
 
 Each piece has two randomly chosen attack sequences. Watch for the pawn's spinning sword, the rook's barrage and the bishop's circle of lightning. As casualties mount, the marshals slow down and eventually need a breather before they can carry the stretcher away.
 
