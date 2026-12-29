@@ -365,6 +365,7 @@ function safeAfter(p,m,king){
   const board=new Map(occupancy);
   board.delete(coordKey(p.coord));
   if(m.capture)board.delete(coordKey(m.capture.coord));
+  if(m.heir)board.delete(coordKey(m.heir.coord));
   if(m.rook){
     board.delete(coordKey(m.rook.coord));
     board.set(coordKey(m.rookTo),m.rook);
@@ -388,10 +389,17 @@ function castles(p){
   return result;
 }
 
-function legalMoves(p){
+function legalMoves(p,legacySuccession=false){
   const kings=court(p.side);
   const moves=pseudoMoves(p).filter(m=>{
-    if(m.capture?.type==='king'&&court(m.capture.side).length===1)return false;
+    if(m.capture?.type==='king'){
+      const royals=court(m.capture.side);
+      if(royals.length===1)return false;
+      if(m.capture.emperor&&!legacySuccession){
+        m.heir=royals.find(k=>k!==m.capture);
+        m.endsEmpire=royals.length===2;
+      }
+    }
     return kings.length!==1||safeAfter(p,m,kings[0]);
   });
   if(p.type==='king')moves.push(...castles(p));
@@ -401,6 +409,7 @@ function legalMoves(p){
 
 function positionStatus(side){
   const kings=court(side);
+  if(empire&&!kings.length)return {check:true,playable:false,king:null};
   const check=kings.length===1&&attacked(kings[0].coord,side);
   const playable=pieces.some(p=>p.alive&&p.side===side&&legalMoves(p).length);
   return {check,playable,king:kings[0]};
@@ -409,7 +418,8 @@ function positionStatus(side){
 function moveLabel(m){
   if(m.castle)return ' · Castle '+m.castle;
   if(m.enPassant)return ' · En passant';
-  return (m.capture?' · Capture '+title(m.capture):'')+(m.promotion?' · Promote':'');
+  const penalty=m.heir?' and heir at '+describe(m.heir.coord)+(m.endsEmpire?' · Last two royals':''):'';
+  return (m.capture?' · Capture '+title(m.capture)+penalty:'')+(m.promotion?' · Promote':'');
 }
 
 function clearHighlights() {
@@ -999,7 +1009,12 @@ async function bearers(victim,spot){
   bed.remove(body);
   parade.traverse(o=>{if(o.isMesh&&o.geometry!==shoeShape)o.geometry.dispose()});
   cloth.dispose();
+  retirePiece(victim);
+}
+function retirePiece(victim){
   victim.alive=false;
+  pieceGroup.remove(victim.group);
+  occupancy.delete(coordKey(victim.coord));
   for(let i=pickables.length-1;i>=0;i--)if(pickables[i].userData.piece===victim)pickables.splice(i,1);
 }
 
@@ -1021,7 +1036,6 @@ async function captureScene(actor,victim,spot){
   statusCopy.textContent=title(actor)+' against '+title(victim);
   await tween(750,frame);
   await duel(actor,victim,spot);
-  occupancy.delete(coordKey(victim.coord));
   cue('The field is yours');
   await Promise.all([march(actor.group,spot),tween(1250,t=>frame(1-t),linear)]);
   saved.forEach(p=>p.group.visible=true);
@@ -1100,7 +1114,7 @@ async function executeMove(move) {
   logbook.push({
     position:before.army.map(packPiece),ep:before.ep,level:before.activeLevel,last:before.last,
     from,to:actor.coord,side:before.turn,description:lastAction.textContent,
-    capture:move.capture?.type||null,promotion:move.promotion?actor.type:null,...performanceChoice
+    capture:move.capture?.type||null,doubleFall:!!move.heir,promotion:move.promotion?actor.type:null,...performanceChoice
   });
   battleMusic();
   syncView();
@@ -1135,6 +1149,10 @@ async function playMove(move){
       await march(move.capture.group,targetPos);
     }
     await captureScene(actor,move.capture,targetPos);
+    if(move.heir){
+      retirePiece(move.heir);
+      if(!move.endsEmpire)await ceremony(move.heir,actor.side,true);
+    }
   }
   else await march(actor.group,targetPos,actor.type==='knight');
   actor.group.rotation.set(0,facing,0,'YXZ');
@@ -1165,14 +1183,14 @@ async function playMove(move){
   report();
   turn=actor.side==='white'?'black':'white';
   const {check,playable,king}=positionStatus(turn);
-  checkNotice=check?'Check · '+describe(king.coord):'';
+  checkNotice=check&&king?'Check · '+describe(king.coord):'';
   if(!playable) {
     gameOver=true;
     statusTitle.textContent=check?'Checkmate · '+sideNames[actor.side]+' wins':'Stalemate · Draw';
-    statusCopy.textContent=sideNames[turn]+' has no legal move.';
+    statusCopy.textContent=sideNames[turn]+(king?' has no legal move.':' has lost its last two royals.');
     turnLabel.textContent=statusTitle.textContent;
     lastAction.textContent+=' · '+statusTitle.textContent;
-    if(check)await ceremony(king,actor.side);
+    if(check)await ceremony(king||move.heir,actor.side);
     else play('draw');
   } else {
     updateTurnUI();
@@ -1518,7 +1536,7 @@ function candidates(side){
     if(!p.alive||p.side!==side)continue;
     for(const m of legalMoves(p)){
       const centre=({x,y,z})=>Math.abs(x-3.5)+Math.abs(y-3.5)+Math.abs(z-(boardCount-1)/2);
-      const gain=(m.capture?prices[m.capture.type]:0)+(m.promotion?9:0);
+      const gain=m.endsEmpire?10000:(m.capture?prices[m.capture.type]:0)+(m.heir?prices.king:0)+(m.promotion?9:0);
       const position=(centre(p.coord)-centre(m.coord))*.09+(m.castle?.7:0)
         +(p.type==='pawn'?(m.coord.y-p.coord.y)*(side==='white'?1:-1)*.11:0);
       list.push({p,m,gain,score:gain+position+Math.random()*.16});
@@ -1530,10 +1548,16 @@ function candidates(side){
 function examine({p,m},evaluate){
   const old=occupancy,oldEP=enPassant,from=p.coord,moved=p.hasMoved,type=p.type;
   const rookFrom=m.rook?.coord,rookMoved=m.rook?.hasMoved;
+  let successor;
   occupancy=new Map(old);
   try{
     occupancy.delete(coordKey(from));
     if(m.capture){m.capture.alive=false;occupancy.delete(coordKey(m.capture.coord))}
+    if(m.heir){
+      m.heir.alive=false;occupancy.delete(coordKey(m.heir.coord));
+      successor=court(m.capture.side)[0];
+      if(successor)successor.emperor=true;
+    }
     if(m.rook){
       occupancy.delete(coordKey(rookFrom));m.rook.coord=m.rookTo;m.rook.hasMoved=true;
       occupancy.set(coordKey(m.rookTo),m.rook);
@@ -1546,6 +1570,8 @@ function examine({p,m},evaluate){
   }finally{
     occupancy=old;enPassant=oldEP;p.coord=from;p.hasMoved=moved;p.type=type;
     if(m.capture)m.capture.alive=true;
+    if(m.heir)m.heir.alive=true;
+    if(successor)successor.emperor=false;
     if(m.rook){m.rook.coord=rookFrom;m.rook.hasMoved=rookMoved}
   }
 }
@@ -1554,13 +1580,15 @@ function passRight(p,from){
 }
 function decide(){
   const list=candidates(turn);
+  const victory=list.find(option=>option.m.endsEmpire);
+  if(victory)return victory;
   const random=()=>list[Math.floor(Math.random()*list.length)];
   if(opponent==='Squire'&&Math.random()<.78)return random();
   const best=(a,b)=>b.score-a.score;
   list.sort(best);
   if(opponent==='Squire'||opponent==='Knight')return list[0];
   const enemy=opposite(turn),master=opponent==='Emperor';
-  const ruler=court(enemy),royal=ruler.length===1?ruler[0]:null;
+  const ruler=court(enemy);
   for(const option of list){
     const {p,m}=option;
     const cost=prices[p.type];
@@ -1568,7 +1596,8 @@ function decide(){
     examine(option,()=>{
       if(danger)option.score+=cost*.33;
       if(attacked(m.coord,turn))option.score-=prices[p.type]*(master?.32:.83);
-      if(royal&&attacked(royal.coord,enemy)){
+      const rivals=m.capture?.type==='king'?court(enemy):ruler;
+      if(rivals.length===1&&attacked(rivals[0].coord,enemy)){
         option.score+=positionStatus(enemy).playable?1.2:10000;
       }
     });
@@ -1725,7 +1754,8 @@ async function review(indices){
         report();filterLevel();applyOpacity();
       }
       const actor=occupancy.get(coordKey(entry.from));
-      const move=actor&&legalMoves(actor).find(m=>coordKey(m.coord)===coordKey(entry.to));
+      // Older records used single captures even when the Emperor fell.
+      const move=actor&&legalMoves(actor,!entry.doubleFall).find(m=>coordKey(m.coord)===coordKey(entry.to));
       if(!move||actor.side!==entry.side||!!move.promotion!==!!entry.promotion)throw Error('Invalid recorded move');
       selected=actor;performanceChoice=entry;replayPromotion=entry.promotion;
       ui('stop-replay').textContent='End replay · '+(live.ply-logbook.length+i+1)+' / '+live.ply;
@@ -1790,6 +1820,12 @@ function valid(s){
   if(s.version===3&&!validBook(s))return false;
   return ['white','black'].every(side=>{
     const royals=s.army.filter(p=>p.side===side&&p.type==='king');
+    if(!royals.length&&s.empire&&side===s.turn&&s.version===3){
+      const last=s.logbook.at(-1);
+      if(last?.doubleFall!==true||last.capture!=='king')return false;
+      const before=last.position.map(unpackPiece).filter(p=>p.side===side&&p.type==='king');
+      return before.length===2&&before.some(p=>p.emperor&&coordKey(p.coord)===coordKey(last.to));
+    }
     return royals.length>=1&&royals.length<=sets&&royals.filter(p=>p.emperor).length===Number(s.empire);
   });
 }
@@ -1920,7 +1956,7 @@ function loadPosition(s){
 function describePosition(s){
   const state=positionStatus(turn);
   gameOver=!state.playable;
-  checkNotice=state.check?'Check · '+describe(state.king.coord):'';
+  checkNotice=state.check&&state.king?'Check · '+describe(state.king.coord):'';
   updateTurnUI();
   if(gameOver)turnLabel.textContent=state.check?'Checkmate · '+sideNames[opposite(turn)]+' wins':'Stalemate · Draw';
   statusTitle.textContent=gameOver?turnLabel.textContent:checkNotice||sideNames[turn]+' to move';
@@ -2200,16 +2236,16 @@ function equip(g,type,side){
   }
 }
 
-async function ceremony(royal,winningSide=null){
+async function ceremony(royal,winningSide=null,surrender=false){
   const finale=!!winningSide;
   if(skipScene){
-    if(!activeRenderer())play(finale?'mate':'crown');
+    if(!activeRenderer()&&!surrender)play(finale?'mate':'crown');
     return;
   }
   const origin=worldPos(royal.coord),eye=camera.position.clone(),focus=controls.target.clone();
   const panel=ui('pageant');
-  ui('edict').textContent=finale?'Checkmate':'Imperial succession';
-  ui('honour').textContent=finale?sideNames[winningSide]+' victorious':'Long live the Emperor';
+  ui('edict').textContent=surrender?'The heir surrenders':finale?'Checkmate':'Imperial succession';
+  ui('honour').textContent=surrender?'Vassal king at '+describe(royal.coord):finale?sideNames[winningSide]+' victorious':'Long live the Emperor';
   viewport.classList.toggle('ceremony',true);panel.hidden=false;
   const saved=pieces.filter(p=>p.group.visible);
   const planes=boardGroup.children.filter(g=>g.visible);
@@ -2244,9 +2280,10 @@ async function ceremony(royal,winningSide=null){
   const sparks=new THREE.InstancedMesh(new THREE.BoxGeometry(.045,.09,.015),mats.gold,128);
   const dummy=new THREE.Object3D();stage.add(sparks);sparks.frustumCulled=false;
   const lamp=new THREE.PointLight(0xffcb70,8,7);lamp.position.set(.5,2.6,1.1);stage.add(lamp);
-  play('triumph');play(finale?'mate':'crown');
+  if(surrender)play('steel');
+  else{play('triumph');play(finale?'mate':'crown')}
   let cheered=false;
-  await tween(finale?7200:5550,t=>{
+  await tween(surrender?2900:finale?7200:5550,t=>{
     const a=Math.min(1,t*2.35),b=Math.max(0,Math.min(1,(t-.36)*3));
     const radius=Math.max(4.85,5.2/camera.aspect)+1.2*(1-a);
     const angle=(t-.5)*1.12;
@@ -2260,8 +2297,8 @@ async function ceremony(royal,winningSide=null){
       g.rotation.x=finale?0:.45*wave(a);
       g.userData.gait.arms.forEach(arm=>arm.rotation.x=-b*(2.37+.24*Math.sin(t*35)));
     }
-    if(!cheered&&a===1&&!skipScene){cheered=true;play('cheer')}
-    sparks.visible=b>0;
+    if(!surrender&&!cheered&&a===1&&!skipScene){cheered=true;play('cheer')}
+    sparks.visible=!surrender&&b>0;
     for(let i=0;i<128;i++){
       const u=(i*.618+t*1.38)%1;
       dummy.position.set(1.85*Math.cos(i*13.7+u),3.25-3.5*u,1.55*Math.sin(i*2.39+u));

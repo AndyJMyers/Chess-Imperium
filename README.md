@@ -54,7 +54,8 @@ Choose **Boards** and **Piece sets** before starting a new match. Gold numbers p
 Two sets on eight boards start on 1 and 8. Three sets on six boards start on 1, 3 and 5. All empty boards are playable.
 
 - Classic starts all 32 pieces on level 1. Checkmate the opposing king to win.
-- Empire uses multiple sets. Each side has one emperor on level 1 and a vassal king for each additional set. Gold rings mark the emperor. If the emperor falls, the surviving king on the lowest current level succeeds, with ties decided by file A to H and then rank 1 to 8. Checkmate the last emperor to win.
+- Empire uses multiple sets. Each side has one Emperor on level 1 and a vassal king for each additional set. Gold rings mark the Emperor. Vassals stand in order of their current level, lowest first, then file A to H and rank 1 to 8.
+- Capture the Emperor and the first vassal in line surrenders with him, even across levels. If that leaves no royals, the capture immediately wins by checkmate. Otherwise the next surviving vassal becomes Emperor. Capturing a vassal directly removes only that king.
 - On multilevel boards, press F or tap Solo to isolate one level. Choose other levels with 1–8 or the level buttons. Press F again or tap All to restore the full view. All levels remain in play.
 
 ## Royal protection and special moves

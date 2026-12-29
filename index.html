@@ -183,7 +183,8 @@
         <p><b>Pawn</b> steps forward, sideways or one level up or down into an empty square. It can advance two ranks on its first move and captures diagonally forward across files or levels.</p>
       </div>
       <div class="guide">
-        <p><b>Check and mate.</b> One set gives each side a protected king. With multiple sets, each side has an emperor and one vassal king per additional set. If the emperor falls, the lowest surviving king inherits the crown, breaking ties by file then rank. Only a side’s last emperor is protected. Escape check on your turn or lose by checkmate. No legal moves without check is a draw.</p>
+        <p><b>Imperial succession.</b> Capture the Emperor and his heir also surrenders. If those were the last two royals, you win by checkmate. Otherwise the next surviving vassal takes the crown. The order follows the lowest board first, then file A–H and rank 1–8. Capturing a vassal alone costs the enemy just that king.</p>
+        <p><b>Check and mate.</b> A lone Emperor or Classic king is protected. Escape check on your turn or lose by checkmate. No legal moves without check is a draw.</p>
         <p><b>Castling.</b> Move an unmoved king two files towards an unmoved rook on its starting level. The path must be clear and the king cannot start, cross or land under attack.</p>
         <p><b>Promotion.</b> Reach the far rank on any level and choose a queen, rook, bishop or knight.</p>
         <p><b>En passant.</b> Immediately after an opposing pawn advances two ranks, a pawn that attacks the skipped square can capture there, including from a neighbouring level.</p>
@@ -210,6 +211,6 @@
     </script>
     <script src="./engine.js"></script>
     <script src="./software-renderer.js?v=menus-1"></script>
-    <script src="./app.js?v=chronicle-2"></script>
+    <script src="./app.js?v=succession-1"></script>
   </body>
 </html>
