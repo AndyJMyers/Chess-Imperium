@@ -11,13 +11,15 @@
     <main id="game-shell">
       <header class="topbar">
         <div class="brand">
-          <div class="crest">♜</div>
+          <div class="crest"><span>♜</span></div>
           <div>
             <p class="eyebrow">The Royal Society presents</p>
             <h1>Chess <span>Imperium</span></h1>
           </div>
         </div>
-        <button id="mode" class="quiet-button" aria-haspopup="dialog">New match</button>
+        <nav class="actions">
+          <button id="mode">Menu</button><button id="save">Save</button><button id="tools" aria-expanded="false">Battlefield</button>
+        </nav>
         <div class="turn-card" id="turn-card">
           <span class="turn-dot"></span>
           <div><small>Current turn</small><strong id="turn-label">Ivory Legion</strong></div>
@@ -25,6 +27,17 @@
       </header>
 
       <section id="viewport" aria-label="Interactive three-dimensional chess board">
+        <aside id="tactics" class="glass" hidden>
+          <button id="dismiss" aria-label="Close battlefield controls">×</button>
+          <h3>Battlefield</h3>
+          <div id="atlas"></div>
+          <p>Pick a level to focus it. Gold marks the emperor.</p>
+          <label><input id="threats" type="checkbox"> Enemy threats in red</label>
+          <label><input id="paths" type="checkbox" checked> Show move paths</label>
+          <label><span id="opacity-label">Level 1 opacity</span><input id="opacity" type="range" min="5" max="100" value="100"></label>
+          <label>Level spacing<input id="spacing" type="range" min="135" max="320" value="135"></label>
+          <button id="normal-view">Restore default view</button>
+        </aside>
         <div class="layer-rail" aria-label="Board layers">
           <span class="rail-title">LEVEL</span>
           <button class="layer-button active" data-layer="0">1</button>
@@ -77,7 +90,7 @@
       </section>
 
       <footer>
-        <button id="reset-button" class="quiet-button">↻ Reset match</button>
+        <button id="reset-button" class="quiet-button">Save &amp; exit</button>
         <p id="last-action" aria-live="polite">Loading the board…</p>
         <button id="rules-button" class="quiet-button">Controls &amp; rules</button>
       </footer>
@@ -92,20 +105,32 @@
         <button class="formation" value="knight">Knight</button>
       </form>
     </dialog>
-    <dialog id="match-dialog">
-      <form method="dialog">
-        <button class="dialog-close" aria-label="Close">×</button>
-        <h2>Start a new match</h2>
-        <p>Choosing a formation resets the current game.</p>
-        <button type="button" class="formation" id="classic">Classic · 32 pieces<small>One starting board. Checkmate the opposing king to win.</small></button>
-        <button type="button" class="formation" id="empire">Empire · 256 pieces<small>Eight starting boards. Capture seven opposing royals, then checkmate the last emperor.</small></button>
-      </form>
+    <dialog id="match-dialog" aria-label="Chess Imperium">
+      <div class="court">
+        <img src="./chess-imperium.png" alt="Chess Imperium">
+        <div class="setup">
+          <button id="back-game" hidden>Return to board</button>
+          <button id="resume" hidden></button>
+          <div class="options">
+            <label>Formation<select id="formation"><option value="empire">Empire · 256 pieces</option><option value="classic">Classic · 32 pieces</option></select></label>
+            <label>Opponent<select id="opponent"><option value="local">Local player</option><option>Squire</option><option>Knight</option><option>General</option><option>Emperor</option></select></label>
+            <label>Your army<select id="army" disabled><option value="white">Ivory · first move</option><option value="black">Obsidian · second</option></select></label>
+          </div>
+          <p id="brief"></p>
+          <button id="enter">Enter the Imperium</button>
+          <p id="storage" role="status"></p>
+          <button id="export">Download save</button> <button id="import">Load save file</button>
+          <input id="file" type="file" accept=".json" hidden>
+        </div>
+      </div>
     </dialog>
     <dialog id="rules-dialog">
       <button class="dialog-close" aria-label="Close">×</button>
       <p><strong>The ideal game takes five minutes to explain, a lifetime to master and never interferes with a good conversation.</strong></p>
       <p class="eyebrow">Controls</p>
       <div class="guide">
+        <p><b>Battlefield</b> shows eight miniature boards. Select one to focus its level and adjust opacity. Turn on red enemy threats, follow move paths or increase level spacing.</p>
+        <p><b>Save &amp; exit</b> returns to the menu. Resume continues the latest autosave. Download a save file before starting another match to keep both.</p>
         <p><b>Map or M</b> shows a clickable overhead view. Pick a level, then a piece and a highlighted square. Dots beside level numbers show where moves are available.</p>
         <p><b>[ and ]</b> cycle through your pieces, then legal moves. <b>Enter or Space</b> selects or moves. <b>Esc</b> cancels.</p>
         <p><b>Arrows</b> move one square along files and ranks. Up increases the rank. <b>1–8</b> choose a level. <b>Page Up / Down</b> step between levels.</p>

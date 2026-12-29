@@ -11,14 +11,14 @@ const turnCard = document.querySelector('#turn-card');
 const lastAction = document.querySelector('#last-action');
 
 const SIZE = 8;
-const empire=window.location?.search!=='?classic';
+let empire=window.location?.search!=='?classic';
 document.querySelector('#mode').textContent=(empire?'Empire':'Classic')+' · New match';
 let solo=false,activeLevel=0;
 const isolate=document.querySelector('#isolate');
 const royals=document.querySelector('#royals');
 const matchDialog=document.querySelector('#match-dialog');
 const CELL = 1.05;
-const LAYER_GAP = 1.35;
+let LAYER_GAP = 1.35;
 const pieceNames = { pawn: 'Pawn', rook: 'Rook', knight: 'Knight', bishop: 'Bishop', queen: 'Queen', king: 'King' };
 const sideNames = { white: 'Ivory Legion', black: 'Obsidian Guard' };
 
@@ -49,7 +49,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.minDistance = 7;
-controls.maxDistance = 30;
+controls.maxDistance = 65;
 controls.target.set(0, empire?5.3:3.2, 0);
 controls.maxPolarAngle = Math.PI * 0.92;
 
@@ -77,7 +77,7 @@ const pointer = new THREE.Vector2();
 const clock = new THREE.Clock();
 const pickables = [];
 const pieces = [];
-const occupancy = new Map();
+let occupancy = new Map();
 let highlights = [];
 let selected = null;
 let turn = 'white';
@@ -463,7 +463,7 @@ function selectPiece(piece) {
   filterLevel();
   statusTitle.textContent=sideNames[piece.side]+' '+title(piece);
   statusCopy.textContent=`${moves.length} legal ${moves.length===1?'destination':'destinations'} from ${describe(piece.coord)}.`;
-  lastAction.textContent=title(piece)+' on '+describe(piece.coord)+(moves.length?' · Choose a highlighted square':' · No moves available. Pick another piece.');
+  info.textContent=moves.length?'Choose a highlighted square':'No moves · Pick another piece';
   drawMap();
   tone(480,.04,'sine',.04);
 }
@@ -902,7 +902,7 @@ async function captureScene(actor,victim,spot){
 const promotionDialog=document.querySelector('#promotion');
 promotionDialog.addEventListener('cancel',e=>e.preventDefault());
 async function promote(p){
-  const choice=await new Promise(resolve=>{
+  const choice=computerTurn()?'queen':await new Promise(resolve=>{
     promotionDialog.addEventListener('close',()=>resolve(promotionDialog.returnValue),{once:true});
     promotionDialog.showModal();
   });
@@ -924,6 +924,9 @@ async function executeMove(move) {
   if(!selected||interactionLocked) return;
   if(move.capture?.type==='king'&&court(move.capture.side).length===1)return;
   interactionLocked=true; controls.enabled=false;
+  ui('tactics').hidden=true;
+  ui('tools').setAttribute('aria-expanded','false');
+  ui('save').disabled=ui('mode').disabled=ui('reset-button').disabled=ui('tools').disabled=true;
   const actor=selected;
   markLevel(move.coord.z);
   actor.group.visible=true;
@@ -962,8 +965,7 @@ async function executeMove(move) {
   if(restoreMap)mapPanel.hidden=false;
   actor.hasMoved=true;
   actor.coord={...move.coord}; occupancy.set(coordKey(actor.coord),actor);
-  enPassant=actor.type==='pawn'&&Math.abs(from.y-actor.coord.y)===2
-    ?{pawn:actor,square:{...from,y:(from.y+actor.coord.y)/2}}:null;
+  enPassant=passRight(actor,from);
   const movingTitle=title(actor);
   if(move.promotion)await promote(actor);
   lastAction.textContent=sideNames[actor.side]+' '+movingTitle+' · '+describe(from)+' → '+describe(actor.coord)+moveLabel(move)+(move.promotion?' to '+title(actor):'');
@@ -993,13 +995,17 @@ async function executeMove(move) {
     if(check)lastAction.textContent+=' · '+checkNotice;
   }
   controls.enabled=true; interactionLocked=false;
+  ui('save').disabled=ui('mode').disabled=ui('reset-button').disabled=ui('tools').disabled=false;
+  ply++;
+  applyOpacity();
   drawMap();
   cursor={...actor.coord};
   info.textContent=gameOver?'Match concluded':'Use ‹ › or [ ] to browse pieces';
+  save();schedule();
 }
 
 function updateTurnUI(){
-  turnLabel.textContent=sideNames[turn]+(checkNotice?' · '+checkNotice:'');
+  turnLabel.textContent=sideNames[turn]+(computerTurn()?' · '+opponent:'')+(checkNotice?' · '+checkNotice:'');
   turnCard.classList.toggle('obsidian',turn==='black');
 }
 
@@ -1018,6 +1024,7 @@ function pointerCoords(event){
   pointer.set(((event.clientX-r.left)/r.width)*2-1,-((event.clientY-r.top)/r.height)*2+1);
 }
 function onPick(event){
+  if(computerTurn())return;
   if(interactionLocked||gameOver) return;
   pointerCoords(event); raycaster.setFromCamera(pointer,camera);
   const hits=raycaster.intersectObjects(pickables,false);
@@ -1040,7 +1047,7 @@ function onPick(event){
 
 function hint(){
   const message=selected?'Choose a highlighted destination or another friendly piece.':'Choose an '+(turn==='white'?'ivory':'obsidian')+' piece. Tap Map for an overhead view.';
-  lastAction.textContent=message;
+  statusCopy.textContent=message;
   info.textContent=selected?'Choose a highlighted square':sideNames[turn]+' to move';
 }
 
@@ -1074,6 +1081,7 @@ function toggleMap(){
   drawMap();
 }
 function drawMap(){
+  drawAtlas();
   layers.forEach(b=>b.classList.toggle('reachable',highlights.some(h=>h.move.coord.z===Number(b.dataset.layer))));
   if(mapPanel.hidden)return;
   const grid=document.querySelector('#squares');
@@ -1085,11 +1093,12 @@ function drawMap(){
     const move=highlights.find(h=>coordKey(h.move.coord)===key)?.move;
     const b=document.createElement('button');
     b.className=[(x+y)%2?'':'dark',p?.side,p?.emperor?'ruler':'',p&&p===selected?'chosen':'',move?'available':'',move?.capture?'enemy':''].filter(Boolean).join(' ');
+    if(ui('threats').checked&&attacked(c,turn))b.className+=' danger';
     b.textContent=p?symbols[p.type]:move?'•':'';
     b.title=describe(c)+(p?' · '+sideNames[p.side]+' '+title(p):'')+(move?moveLabel(move):'');
     b.setAttribute('aria-label',b.title);
     bind(b,()=>{
-      if(gameOver||interactionLocked)return;
+      if(gameOver||interactionLocked||computerTurn())return;
       if(move)return executeMove(move);
       if(p?.side===turn)return selectPiece(p);
       hint();
@@ -1105,7 +1114,6 @@ function markLevel(z){
   drawMap();
 }
 function filterLevel(){
-  if(!empire)return;
   for(const p of pieces) p.group.visible=!solo||p.coord.z===activeLevel;
   for(const g of boardGroup.children)g.visible=!solo||g.userData.layer===activeLevel;
   for(const h of highlights)h.mesh.visible=!solo||h.move.coord.z===activeLevel;
@@ -1125,6 +1133,7 @@ function showCursor(c){
     translate(marker.position.clone().sub(controls.target));
 }
 function browse(step){
+  if(computerTurn())return;
   if(interactionLocked||gameOver) return;
   const options=selected?highlights.map(h=>h.move.coord):pieces.filter(p=>p.alive&&p.side===turn).map(p=>p.coord);
   if(!options.length){info.textContent='No moves · Esc to cancel';return}
@@ -1132,6 +1141,7 @@ function browse(step){
   showCursor(options[i<0?(step>0?0:options.length-1):(i+step+options.length)%options.length]);
 }
 function choose(){
+  if(computerTurn())return;
   if(interactionLocked||gameOver) return;
   if(!marker.visible){
     browse(1);
@@ -1143,6 +1153,7 @@ function choose(){
   if(p?.side===turn) selectPiece(p);
 }
 function cancel(){
+  if(computerTurn())return;
   if(interactionLocked||gameOver)return;
   if(selected){cursor={...selected.coord};markLevel(cursor.z)}
   clearHighlights();
@@ -1151,7 +1162,6 @@ function cancel(){
   info.textContent='Use ‹ › or [ ] to browse pieces';
   statusTitle.textContent=sideNames[turn]+' to move';
   statusCopy.textContent='Selection cancelled. Choose another piece.';
-  lastAction.textContent=sideNames[turn]+' to move';
 }
 canvas.addEventListener('contextmenu',e=>{e.preventDefault();cancel()});
 function translate(delta){
@@ -1171,6 +1181,11 @@ function view(key){
   if(key==='home'){
     camera.position.copy(openingCamera);
     controls.target.set(0,empire?5.3:3.2,0);
+    if(LAYER_GAP!==1.35){
+      camera.position.sub(controls.target).multiplyScalar((7*LAYER_GAP+8)/17.45);
+      controls.target.y+=(LAYER_GAP-1.35)*3.5;
+      camera.position.add(controls.target);
+    }
   }else{
     const s=new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
     if(key==='a'||key==='d')s.theta+=key==='a'?-.14:.14;
@@ -1185,22 +1200,17 @@ function bind(button,fn){
 }
 layers.forEach(b=>bind(b,()=>level(Number(b.dataset.layer))));
 function toggleSolo(){
-  if(!empire||interactionLocked)return;
+  if(interactionLocked)return;
   solo=!solo;
   isolate.textContent=solo?'All':'Solo';
   filterLevel();
 }
 bind(isolate,toggleSolo);
-document.querySelector('#mode').addEventListener('click',()=>matchDialog.showModal());
-for(const id of ['classic','empire'])document.querySelector('#'+id).addEventListener('click',()=>{
-  if((id==='empire')===empire)location.reload();
-  else location.search='?'+id;
-});
 for(const [id,fn] of Object.entries({prev:()=>browse(-1),next:()=>browse(1),confirm:choose,cancel,
   'zoom-in':()=>view('+'),'zoom-out':()=>view('-'),home:()=>view('home')}))bind(document.querySelector('#'+id),fn);
 const arrows={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,1],arrowdown:[0,-1]};
 window.addEventListener('keydown',e=>{
-  if(e.target===destinations||promotionDialog.open)return;
+  if(e.target===destinations||promotionDialog.open||e.target.tagName==='INPUT')return;
   if(interactionLocked&&e.key===' '&&!dialog.open&&!matchDialog.open){e.preventDefault();if(!e.repeat)skipScene=true;return}
   if(dialog.open||matchDialog.open||e.altKey||e.ctrlKey||e.metaKey||interactionLocked)return;
   const k=e.key.toLowerCase();
@@ -1212,7 +1222,7 @@ window.addEventListener('keydown',e=>{
   }else if(k==='['||k===']')browse(k==='['?-1:1);
   else if(k==='enter'||k===' '){if(!e.repeat)choose()}
   else if(k==='escape')cancel();
-  else if(k==='f'&&empire)toggleSolo();
+  else if(k==='f')toggleSolo();
   else if(k==='m')toggleMap();
   else if(/^[1-8]$/.test(k))level(Number(k)-1);
   else if(k==='pageup'||k==='pagedown')level(cursor.z+(k==='pageup'?1:-1));
@@ -1221,7 +1231,6 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();
   canvas.focus({preventScroll:true});
 });
-document.querySelector('#reset-button').addEventListener('click',()=>location.reload());
 const dialog=document.querySelector('#rules-dialog');
 document.querySelector('#rules-button').addEventListener('click',()=>dialog.showModal());
 document.querySelector('#rules-dialog .dialog-close').addEventListener('click',()=>dialog.close());
@@ -1234,6 +1243,7 @@ window.addEventListener('resize',resize);
 
 function animate(now){
   requestAnimationFrame(animate);
+  if(matchDialog.open)return;
   const dt=clock.getElapsedTime();
   for(const p of pieces) if(p.alive&&!interactionLocked&&p!==selected) {
     p.group.position.y=worldPos(p.coord).y+Math.sin(dt*1.55+p.phase)*.025;
@@ -1249,8 +1259,350 @@ function animate(now){
   renderer.render(scene,camera);
 }
 
+const ui=id=>document.querySelector('#'+id);
+const profiles={
+  local:'Two players share this device. Ivory moves first.',
+  Squire:'A beginner who often overlooks captures.',
+  Knight:'Pursues material and looks for promotions.',
+  General:'Checks for danger, protects valuable pieces and seeks checkmate.',
+  Emperor:'Compares promising moves against the strongest immediate replies.'
+};
+let opponent='local',human='white',ply=0,started=false,thinking=false;
+const computerTurn=()=>opponent!=='local'&&turn!==human;
+const opposite=s=>s==='white'?'black':'white';
+const prices={pawn:1,knight:3,bishop:4,rook:5,queen:10,king:18};
+function candidates(side){
+  const list=[];
+  for(const p of pieces){
+    if(!p.alive||p.side!==side)continue;
+    for(const m of legalMoves(p)){
+      const centre=({x,y,z})=>Math.abs(x-3.5)+Math.abs(y-3.5)+Math.abs(z-3.5);
+      const gain=(m.capture?prices[m.capture.type]:0)+(m.promotion?9:0);
+      const position=(centre(p.coord)-centre(m.coord))*.09+(m.castle?.7:0)
+        +(p.type==='pawn'?(m.coord.y-p.coord.y)*(side==='white'?1:-1)*.11:0);
+      list.push({p,m,gain,score:gain+position+Math.random()*.16});
+    }
+  }
+  return list;
+}
+// Apply only rule state while evaluating a hypothetical move, then undo it.
+function examine({p,m},evaluate){
+  const old=occupancy,oldEP=enPassant,from=p.coord,moved=p.hasMoved,type=p.type;
+  const rookFrom=m.rook?.coord,rookMoved=m.rook?.hasMoved;
+  occupancy=new Map(old);
+  try{
+    occupancy.delete(coordKey(from));
+    if(m.capture){m.capture.alive=false;occupancy.delete(coordKey(m.capture.coord))}
+    if(m.rook){
+      occupancy.delete(coordKey(rookFrom));m.rook.coord=m.rookTo;m.rook.hasMoved=true;
+      occupancy.set(coordKey(m.rookTo),m.rook);
+    }
+    p.coord=m.coord;p.hasMoved=true;
+    if(m.promotion)p.type='queen';
+    occupancy.set(coordKey(p.coord),p);
+    enPassant=passRight(p,from);
+    return evaluate();
+  }finally{
+    occupancy=old;enPassant=oldEP;p.coord=from;p.hasMoved=moved;p.type=type;
+    if(m.capture)m.capture.alive=true;
+    if(m.rook){m.rook.coord=rookFrom;m.rook.hasMoved=rookMoved}
+  }
+}
+function passRight(p,from){
+  return p.type==='pawn'&&Math.abs(from.y-p.coord.y)===2?{pawn:p,square:{...from,y:(from.y+p.coord.y)/2}}:null;
+}
+function decide(){
+  const list=candidates(turn);
+  const random=()=>list[Math.floor(Math.random()*list.length)];
+  if(opponent==='Squire'&&Math.random()<.78)return random();
+  const best=(a,b)=>b.score-a.score;
+  list.sort(best);
+  if(opponent==='Squire'||opponent==='Knight')return list[0];
+  const enemy=opposite(turn),master=opponent==='Emperor';
+  const ruler=court(enemy),royal=ruler.length===1?ruler[0]:null;
+  for(const option of list){
+    const {p,m}=option;
+    const cost=prices[p.type];
+    const danger=attacked(p.coord,turn);
+    examine(option,()=>{
+      if(danger)option.score+=cost*.33;
+      if(attacked(m.coord,turn))option.score-=prices[p.type]*(master?.32:.83);
+      if(royal&&attacked(royal.coord,enemy)){
+        option.score+=positionStatus(enemy).playable?1.2:10000;
+      }
+    });
+  }
+  list.sort(best);
+  if(!master||list[0]?.score>9000)return list[0];
+  const shortlist=list.slice(0,empire?8:16);
+  for(const option of shortlist)examine(option,()=>{
+    const replies=candidates(enemy);
+    if(!replies.length){option.score=0;return}
+    let loss=0;
+    for(const reply of replies.sort(best).slice(0,12)){
+      const value=examine(reply,()=>{
+        const exposed=attacked(reply.p.coord,enemy);
+        const ours=court(turn);
+        const checked=ours.length===1&&attacked(ours[0].coord,turn);
+        if(checked&&!positionStatus(turn).playable)return 10000;
+        return reply.gain-(exposed?prices[reply.p.type]*.58:0)+(checked?1:0);
+      });
+      loss=Math.max(loss,value);
+    }
+    option.score-=loss;
+  });
+  return shortlist.sort(best)[0];
+}
+function schedule(){
+  if(!started||thinking||gameOver||!computerTurn()||matchDialog.open)return;
+  thinking=true;
+  statusTitle.textContent=opponent+' is thinking…';
+  setTimeout(()=>{
+    thinking=false;
+    if(matchDialog.open||dialog.open||gameOver||!computerTurn())return;
+    const option=decide();
+    if(option){selectPiece(option.p);executeMove(option.m)}
+  },550);
+}
+
+const saveKey='chess-imperium.v1';
+function snapshot(){
+  return {version:1,empire,opponent,human,turn,ply,activeLevel,
+    army:pieces.filter(p=>p.alive).map(({type,side,coord,emperor,hasMoved})=>
+      ({type,side,coord,emperor:!!emperor,hasMoved:!!hasMoved})),
+    ep:enPassant?.pawn.coord||null,last:lastAction.textContent};
+}
+function valid(s){
+  if(!s||s.version!==1||typeof s.empire!=='boolean'||!Object.hasOwn(profiles,s.opponent)||
+    !['white','black'].includes(s.human)||!['white','black'].includes(s.turn)||
+    !Number.isSafeInteger(s.ply)||s.ply<0||!Number.isInteger(s.activeLevel)||s.activeLevel<0||s.activeLevel>7||
+    !Array.isArray(s.army)||s.army.length>(s.empire?256:32)||typeof s.last!=='string')return false;
+  const seen=new Set();
+  for(const p of s.army){
+    if(!p?.coord||![p.coord.x,p.coord.y,p.coord.z].every(Number.isInteger)||!inBounds(p.coord)||
+      !Object.hasOwn(prices,p.type)||!['white','black'].includes(p.side)||typeof p.hasMoved!=='boolean'||
+      typeof p.emperor!=='boolean'||(p.emperor&&p.type!=='king')||seen.has(coordKey(p.coord)))return false;
+    seen.add(coordKey(p.coord));
+  }
+  if(s.ep&&!s.army.some(p=>p.type==='pawn'&&p.side!==s.turn&&coordKey(p.coord)===coordKey(s.ep)))return false;
+  return ['white','black'].every(side=>{
+    const royals=s.army.filter(p=>p.side===side&&p.type==='king');
+    return royals.length>=1&&royals.length<=(s.empire?8:1)&&royals.filter(p=>p.emperor).length===Number(s.empire);
+  });
+}
+function stored(){
+  try{const s=JSON.parse(localStorage.getItem(saveKey));return valid(s)?s:null}catch{return null}
+}
+function save(){
+  if(!started||interactionLocked)return false;
+  try{localStorage.setItem(saveKey,JSON.stringify(snapshot()));return true}
+  catch{info.textContent='Storage unavailable · Download save in Menu';return false}
+}
+function download(){
+  const s=started?snapshot():stored();
+  if(!s)return;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));
+  a.download='Chess-Imperium-'+s.ply+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function configure(){
+  ui('army').disabled=ui('opponent').value==='local';
+  ui('brief').textContent=profiles[ui('opponent').value];
+}
+function menu(){
+  if(interactionLocked)return;
+  const s=stored();
+  ui('resume').hidden=!s;
+  ui('back-game').hidden=!started;
+  ui('export').hidden=!started&&!s;
+  if(s)ui('resume').textContent='Resume '+(s.empire?'Empire':'Classic')+' · '+(s.opponent==='local'?'Two players':s.opponent)+' · '+s.ply+(s.ply===1?' turn':' turns');
+  ui('storage').textContent=s?'Starting or loading a match replaces the autosave. Download it first to keep a copy.':'Progress saves after each turn in this browser.';
+  configure();
+  matchDialog.showModal();
+}
+function launch(s){
+  if(interactionLocked)return;
+  if(!s&&stored()&&!window.confirm('Start a new match and replace your autosave?'))return;
+  clearHighlights();marker.visible=false;
+  for(const p of pieces)p.group.traverse(o=>{if(o.isMesh&&o.geometry!==shoeShape)o.geometry.dispose()});
+  pieceGroup.clear();pieces.length=0;pickables.length=0;occupancy.clear();
+  empire=s?s.empire:ui('formation').value==='empire';
+  opponent=s?s.opponent:ui('opponent').value;
+  human=s?s.human:ui('army').value;
+  turn=s?.turn||'white';ply=s?.ply||0;
+  activeLevel=s?.activeLevel||0;solo=false;isolate.textContent='Solo';
+  cursor={x:0,y:0,z:activeLevel};
+  enPassant=null;gameOver=false;checkNotice='';
+  royals.hidden=!empire;
+  isolate.hidden=mapOnly;
+  renderer.shadowMap.enabled=!empire;
+  openingCamera.set(...(empire?[-8,12,-20]:[-5,12,-13]));
+  if(opponent!=='local'&&human==='black'){
+    openingCamera.x*=-1;openingCamera.z*=-1;
+  }
+  if(s){
+    for(const data of s.army){
+      const p=addPiece(data.type,data.side,data.coord);
+      p.hasMoved=data.hasMoved;
+      if(data.emperor)crown(p);
+    }
+    if(s.ep){
+      const p=occupancy.get(coordKey(s.ep));
+      enPassant={pawn:p,square:{...p.coord,y:p.coord.y+(p.side==='white'?-1:1)}};
+    }
+  }else setupPieces();
+  started=true;matchDialog.close();
+  ui('mode').textContent=(empire?'Empire':'Classic')+' · Menu';
+  ui('confirm').textContent='Select';
+  ui('tactics').hidden=true;ui('tools').setAttribute('aria-expanded','false');
+  ui('formation').value=empire?'empire':'classic';ui('opponent').value=opponent;ui('army').value=human;
+  mapPanel.hidden=!mapOnly;flat.textContent='Map';flat.setAttribute('aria-pressed',String(mapOnly));
+  restoreView();report();markLevel(activeLevel);
+  const state=positionStatus(turn);
+  gameOver=!state.playable;
+  checkNotice=state.check?'Check · '+describe(state.king.coord):'';
+  updateTurnUI();
+  if(gameOver)turnLabel.textContent=state.check?'Checkmate · '+sideNames[opposite(turn)]+' wins':'Stalemate · Draw';
+  statusTitle.textContent=gameOver?turnLabel.textContent:checkNotice||sideNames[turn]+' to move';
+  statusCopy.textContent=opponent==='local'?'Local match · Select a piece.':'You command the '+sideNames[human]+' against the '+opponent+'.';
+  lastAction.textContent=s?.last||'Ivory moves first · Select a piece to begin.';
+  info.textContent=gameOver?'Match concluded':'Use ‹ › or [ ] to browse pieces';
+  drawMap();save();canvas.focus();schedule();
+}
+const opacity=Array(8).fill(100);
+const overlays=new THREE.Group();
+scene.add(overlays);
+const warning=new THREE.MeshBasicMaterial({color:0xff3845,opacity:.42,transparent:true,depthWrite:false,side:THREE.DoubleSide});
+const tile=new THREE.PlaneGeometry(.88,.88);
+const trail=new THREE.LineBasicMaterial({color:0xffdb85,transparent:true,opacity:.85,depthTest:false});
+const materials=new Map();
+function fade(group,value){
+  group.traverse(o=>{
+    if(!o.material)return;
+    const base=o.userData.originalMaterial??=o.material;
+    if(value===100){o.material=base;return}
+    const key=base.uuid+'-'+value;
+    if(!materials.has(key)){
+      const mat=base.clone();mat.transparent=true;mat.depthWrite=false;mat.opacity=base.opacity*value/100;
+      materials.set(key,mat);
+    }
+    o.material=materials.get(key);
+  });
+}
+function applyOpacity(){
+  for(const g of boardGroup.children)if(g.userData.layer!==undefined)fade(g,opacity[g.userData.layer]);
+  for(const p of pieces)if(p.alive)fade(p.group,opacity[p.coord.z]);
+}
+function overlay(){
+  for(const o of overlays.children)if(o.isLine)o.geometry.dispose();
+  overlays.clear();
+  if(interactionLocked)return;
+  if(ui('threats').checked)for(let x=0;x<8;x++)for(let y=0;y<8;y++){
+    const c={x,y,z:activeLevel};
+    if(!attacked(c,turn))continue;
+    const square=new THREE.Mesh(tile,warning);
+    square.rotation.x=-Math.PI/2;square.position.copy(worldPos(c));square.position.y+=.04;
+    overlays.add(square);
+  }
+  if(selected&&ui('paths').checked){
+    const focus=highlights.find(h=>marker.visible&&coordKey(cursor)===coordKey(h.move.coord));
+    const points=[];
+    for(const h of focus?[focus]:highlights){
+      const a=worldPos(selected.coord),b=worldPos(h.move.coord);
+      a.y+=.21;b.y+=.12;
+      if(selected.type==='knight'){
+        const mid=a.clone().lerp(b,.5);mid.y+=.7;
+        points.push(a,mid,mid,b);
+      }else points.push(a,b);
+    }
+    if(points.length){
+      const line=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),trail);
+      line.renderOrder=9;overlays.add(line);
+    }
+  }
+}
+function drawAtlas(){
+  ui('opacity-label').textContent='Level '+(activeLevel+1)+' opacity · '+opacity[activeLevel]+'%';
+  ui('opacity').value=opacity[activeLevel];
+  overlay();
+  if(ui('tactics').hidden||interactionLocked)return;
+  const atlas=ui('atlas');atlas.replaceChildren();
+  const targets=new Set(highlights.map(h=>coordKey(h.move.coord)));
+  for(let z=0;z<8;z++){
+    const b=document.createElement('button'),grid=document.createElement('span');
+    b.textContent='L'+(z+1);b.className=z===activeLevel?'current':'';
+    b.title='Focus level '+(z+1);
+    for(let y=7;y>=0;y--)for(let x=0;x<8;x++){
+      const c={x,y,z},key=coordKey(c),p=occupancy.get(key),cell=document.createElement('i');
+      cell.className=[p?.side,p?.emperor?'crowned':'',targets.has(key)?'move':'',ui('threats').checked&&attacked(c,turn)?'danger':''].join(' ');
+      grid.append(cell);
+    }
+    b.append(grid);bind(b,()=>level(z));atlas.append(b);
+  }
+}
+function spaceLevels(gap){
+  if(interactionLocked)return;
+  const old=LAYER_GAP;LAYER_GAP=gap;
+  for(const g of boardGroup.children){
+    if(g.userData.layer!==undefined)g.position.y=(gap-1.35)*g.userData.layer;
+    else{g.scale.y=(7*gap+.1)/9.55;g.position.y=3.5*gap+.125}
+  }
+  for(const p of pieces)if(p.alive)p.group.position.copy(worldPos(p.coord));
+  for(const h of highlights){h.mesh.position.copy(worldPos(h.move.coord));h.mesh.position.y+=.08}
+  if(marker.visible){marker.position.copy(worldPos(cursor));marker.position.y+=.11}
+  const offset=camera.position.clone().sub(controls.target).multiplyScalar((7*gap+8)/(7*old+8));
+  controls.target.y+=(gap-old)*3.5;
+  camera.position.copy(controls.target).add(offset);controls.update();overlay();
+}
+function restoreView(){
+  if(interactionLocked)return;
+  opacity.fill(100);applyOpacity();
+  ui('threats').checked=false;ui('paths').checked=true;ui('spacing').value=135;
+  solo=false;isolate.textContent='Solo';filterLevel();
+  spaceLevels(1.35);view('home');drawMap();
+}
+function toolsPanel(show){
+  ui('tactics').hidden=!show;ui('tools').setAttribute('aria-expanded',String(show));drawAtlas();
+}
+ui('tools').onclick=()=>toolsPanel(ui('tactics').hidden);
+ui('dismiss').onclick=()=>toolsPanel(false);
+ui('normal-view').onclick=restoreView;
+ui('spacing').oninput=e=>spaceLevels(Number(e.target.value)/100);
+ui('opacity').oninput=e=>{
+  if(interactionLocked)return;
+  opacity[activeLevel]=Number(e.target.value);applyOpacity();
+  ui('opacity-label').textContent='Level '+(activeLevel+1)+' opacity · '+opacity[activeLevel]+'%';
+};
+ui('paths').onchange=overlay;ui('threats').onchange=drawMap;
+ui('opacity').disabled=ui('spacing').disabled=ui('paths').disabled=mapOnly;
+ui('opponent').onchange=configure;
+ui('mode').onclick=menu;
+ui('save').onclick=()=>{if(save())info.textContent='Match saved · '+ply+(ply===1?' turn':' turns');else if(!interactionLocked)download()};
+ui('reset-button').onclick=()=>{if(!interactionLocked){if(!save())download();menu()}};
+ui('back-game').onclick=()=>matchDialog.close();
+ui('resume').onclick=()=>{const s=stored();if(s)launch(s)};
+ui('enter').onclick=()=>launch(null);
+ui('export').onclick=download;
+ui('import').onclick=()=>ui('file').click();
+ui('file').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  e.target.value='';
+  try{
+    if(file.size>300000)throw Error();
+    const s=JSON.parse(await file.text());
+    if(!valid(s))throw Error();
+    if(!stored()||window.confirm('Replace your autosave with this match?'))launch(s);
+  }catch{ui('storage').textContent='Cannot load this file. Choose a Chess Imperium JSON save.'}
+};
+matchDialog.addEventListener('cancel',e=>{if(!started)e.preventDefault()});
+matchDialog.addEventListener('close',schedule);
+dialog.addEventListener('close',schedule);
+
 buildBoard();
-setupPieces();
+ui('formation').value=empire?'empire':'classic';
+ui('opponent').value='local';
+ui('army').value='white';
+menu();
 drawMap();
 resize();
 animate(performance.now());

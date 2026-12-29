@@ -46,7 +46,7 @@ footer { border-top: 1px solid rgba(216, 190, 133, .13); color: var(--muted); fo
   border: 1px solid rgba(215,173,98,.55); color: var(--gold); font-size: 26px;
   transform: rotate(45deg); border-radius: 5px;
 }
-.crest::first-letter { transform: rotate(-45deg); }
+.crest span { transform: rotate(-45deg); }
 .brand h1 { margin: 2px 0 0; font: 600 26px/1 "Cinzel", serif; letter-spacing: .06em; }
 .brand h1 span { color: var(--gold); }
 .eyebrow, .status-kicker { margin: 0; color: var(--gold); font-size: 9px; letter-spacing: .22em; text-transform: uppercase; }
@@ -160,3 +160,44 @@ dialog small { color: #78827b; }
 #vertical button { color:#86efc2; font-size:12px; margin:0 3px }
 #destinations { grid-column:1/-1; width:100%; min-width:0; color:#e4eedf; background:#243c32; border:1px solid #587467; padding:6px; border-radius:6px; font-size:12px }
 #viewport:has(#destinations:not([hidden])) #map { top:calc(50% - 78px); width:min(440px,calc(100% - 124px),max(160px,calc(100dvh - 395px))) }
+#match-dialog { width:min(940px,96vw); max-height:96dvh; padding:0; background:#061322; border:1px solid #957037; border-radius:12px; color:#f5e8ca }
+#match-dialog::backdrop { background:radial-gradient(ellipse at center,#153559,#020812 78%); }
+.court img { width:100%; display:block; mask-image:linear-gradient(black 88%,transparent) }
+.court { position:relative; overflow:hidden; background:radial-gradient(ellipse at 70% 0%,#142c4a,transparent 70%) }
+.court:before { content:""; position:absolute; inset:-50%; background:linear-gradient(110deg, transparent 44%,#ffdf9314 50%,transparent 56%); animation:glint 10s ease-in-out infinite; pointer-events:none }
+@keyframes glint { from{transform:translateX(-50%)} to{transform:translateX(50%)} }
+@media(prefers-reduced-motion:reduce){.court:before{animation:none}}
+.setup { position:relative; padding:12px 6% 25px; text-align:center; font-size:14px }
+.options { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:15px; text-align:left }
+.options label { text-transform:uppercase; letter-spacing:.16em; font-size:11px; color:#ebc47e }
+.options select,.setup button,.actions button,#tactics button { background:#102338; border:1px solid #95784c; border-radius:6px; color:#f8e6c6; padding:9px; cursor:pointer; font-size:13px }
+.options select { display:block; width:100%; margin-top:7px; padding:12px 8px; font-size:15px }
+.options select:disabled { opacity:.48 }
+.setup p,#tactics p { color:#b6c7d7; line-height:1.45 }
+#enter { background:linear-gradient(#ffe1a0,#d49b43); color:#101929; padding:15px 32px; font:bold 18px Georgia; letter-spacing:.05em }
+#resume,#back-game { padding:12px 18px; color:#a1eccb }
+.setup button:hover,.actions button:hover,#tactics button:hover { border-color:#ffdd95; filter:brightness(1.2) }
+.actions { display:flex; gap:5px }
+#tactics { position:absolute; right:75px; top:10px; padding:14px; max-height:94%; width:min(294px,calc(100% - 85px)); background:#0b1b28f7; border-radius:10px; overflow:auto; z-index:12; cursor:auto; font-size:12px }
+#dismiss { float:right }
+#tactics h3 { margin:6px 0 16px; color:#edc780 }
+#tactics label { display:block; margin:9px 0 }
+#tactics input { accent-color:#d6ad61; vertical-align:middle }
+#tactics input[type=range] { width:100% }
+#atlas { display:grid; grid-template-columns:repeat(4,1fr); gap:6px }
+#atlas button { padding:3px; border-color:#38536c; font-size:11px }
+#atlas button.current { border-color:#ffd483 }
+#atlas span { display:grid; grid-template-columns:repeat(8,1fr); gap:1px; margin-top:3px }
+#atlas i { aspect-ratio:1; background:#25394a }
+#atlas i.white { background:ivory }
+#atlas i.black { background:#cf7260 }
+#atlas i.crowned { background:gold }
+#atlas i.move { background:#54f4ab }
+#atlas i.danger,#squares .danger { box-shadow:inset 0 0 0 2px #f53b4c }
+@media(max-width:800px){
+  .actions button,.actions #mode { padding:6px; font-size:11px }
+  .topbar { flex-wrap:wrap; justify-content:space-around; gap:4px }
+  .options { grid-template-columns:1fr; gap:9px }
+  .options select { padding:7px }
+  .setup { padding:8px 4% }
+}

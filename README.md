@@ -6,13 +6,29 @@
 
 ## Run
 
-Double-click `index.html` in a browser. Keep `engine.js`, `app.js` and `styles.css` beside it. The game runs offline without a server. Ivory moves first. No start command is needed.
+Double-click `index.html` in a browser. Keep `engine.js`, `app.js`, `styles.css` and `chess-imperium.png` beside it. The game runs offline. Choose a formation, an opponent and your army, then select **Enter the Imperium**. Ivory moves first.
+
+## Opponents
+
+Play with another person on the same device or face the computer as either army. Squire occasionally chooses a random legal move. Knight favours material and promotions. General weighs threats, exposed pieces and immediate mates. Emperor also compares a shortlist of moves against likely replies. All computer players promote to queen.
+
+## Saving a game
+
+The browser keeps one autosave after each completed turn. Use **Save & exit** to return to the opening screen, then **Resume** to continue. The save includes the army, opponent, turn, royal succession, castling rights and any en passant opportunity.
+
+Use **Menu → Download save** to keep more games or move a match to another browser. Use **Load save file** to open a downloaded JSON file. Local storage can be unavailable or cleared, particularly for private browsing and local files. Keep a downloaded copy of important games.
+
+## Battlefield
+
+Open **Battlefield** to see all eight levels. Ivory and coral squares show the two armies, gold marks emperors and green marks destinations. Select a miniature to focus its level. Enemy threats appear in red across the overview and on the active board. Move paths connect the selected piece to its destinations. Browse with the bracket keys to isolate a path.
+
+Adjust opacity separately for each level, or increase spacing to spread the boards apart. **Restore default view** resets spacing, opacity, camera and overlays. The 3D sliders and paths require WebGL.
 
 Tap Map or press M to select pieces and destinations on an overhead board. Dots beside level numbers indicate legal destinations. If WebGL 2 is unavailable the map opens automatically and moves happen without 3D animations.
 
 ## Match types
 
-Opening index.html starts Empire with all eight levels populated. Choose **New match** to switch formations. Reset match restarts the current formation.
+Empire is the default formation. Open **Menu** to start a new match.
 
 - Classic starts all 32 pieces on level 1. Checkmate the opposing king to win.
 - Empire starts 32 pieces on each of eight levels. Each side has one emperor on level 1 and seven vassal kings. Gold rings mark the emperor. All eight royals move like kings. If the emperor falls, the surviving king on the lowest current level succeeds, with ties decided by file A to H and then rank 1 to 8. Capture seven opposing royals, then checkmate the last emperor.
