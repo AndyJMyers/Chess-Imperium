@@ -19,6 +19,7 @@
         </div>
         <nav class="actions">
           <button id="mode">Menu</button><button id="save">Save</button><button id="tools" aria-expanded="false">Battlefield</button>
+          <button id="audio-settings">Sound</button>
         </nav>
         <div class="turn-card" id="turn-card">
           <span class="turn-dot"></span>
@@ -27,6 +28,8 @@
       </header>
 
       <section id="viewport" aria-label="Interactive three-dimensional chess board">
+        <div id="proclamation" hidden role="status"></div>
+        <div id="pageant" hidden><small id="edict"></small><strong id="honour"></strong></div>
         <aside id="tactics" class="glass" hidden>
           <button id="dismiss" aria-label="Close battlefield controls">×</button>
           <h3>Battlefield</h3>
@@ -96,6 +99,16 @@
       </footer>
     </main>
 
+    <dialog id="mixer" aria-label="Sound settings">
+      <form method="dialog">
+        <h2>Sounds of the court</h2>
+        <label>Orchestra <input type="range" min="0" max="100" id="music" value="28"></label>
+        <label>Battlefield <input type="range" min="0" max="100" id="effects" value="55"></label>
+        <label>Royal herald <input type="range" min="0" max="100" id="voice" value="85"></label>
+        <label><input id="subtitles" type="checkbox" checked> Herald captions</label>
+        <button class="formation">Return</button>
+      </form>
+    </dialog>
     <dialog id="promotion" aria-labelledby="promotion-title">
       <form method="dialog">
         <h2 id="promotion-title">Promote your pawn</h2>
@@ -120,6 +133,7 @@
           <button id="enter">Enter the Imperium</button>
           <p id="storage" role="status"></p>
           <button id="export">Download save</button> <button id="import">Load save file</button>
+          <button id="menu-sound">Sound settings</button>
           <input id="file" type="file" accept=".json" hidden>
         </div>
       </div>

@@ -6,7 +6,7 @@
 
 ## Run
 
-Double-click `index.html` in a browser. Keep `engine.js`, `app.js`, `styles.css` and `chess-imperium.png` beside it. The game runs offline. Choose a formation, an opponent and your army, then select **Enter the Imperium**. Ivory moves first.
+Double-click `index.html` in a browser. Keep the `audio/` folder, `engine.js`, `app.js`, `styles.css` and `chess-imperium.png` beside it. The game runs offline. Choose a formation, an opponent and your army, then select **Enter the Imperium**. Ivory moves first.
 
 ## Opponents
 
@@ -63,4 +63,10 @@ The marshals collect the fallen piece on its level. Press Space during a move or
 - Arrow keys move the gold cursor by file and rank. Up increases the rank regardless of camera angle. Use 1–8 or Page Up and Page Down to change levels.
 - W/A/S/D orbit the camera, Shift + arrows pan, + and − zoom, and Home restores the opening view.
 
-Both modes include animated captures and stretcher-bearing marshals.
+## Spectacle and sound
+
+Each piece has two randomly chosen attack sequences. Watch for the pawn's spinning sword, the rook's barrage and the bishop's circle of lightning. As casualties mount, the marshals slow down and eventually need a breather before they can carry the stretcher away.
+
+Imperial succession brings a coronation. Checkmate ends with the fallen ruler surrendering the crown. Space or **Skip animation** returns to the board without changing the outcome. The 2D fallback omits the cinematic scenes.
+
+Open **Sound settings** on the opening screen or **Sound** during play. Adjust the orchestra, battlefield effects and royal herald independently. Set a slider to zero to mute that channel. Herald captions have their own switch. This browser remembers your preferences across matches.

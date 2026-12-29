@@ -201,3 +201,13 @@ dialog small { color: #78827b; }
   .options select { padding:7px }
   .setup { padding:8px 4% }
 }
+#mixer label {display:flex;align-items:center;gap:12px;margin:18px 0;color:#eadabb}
+#mixer input {accent-color:#e1b45c}
+#mixer input[type=range] {flex:1}
+#proclamation,#pageant {position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;text-align:center;z-index:14;color:#ffedc1;background:linear-gradient(90deg,transparent,#081326f5 12% 88%,transparent);width:min(580px,95vw);padding:12px 35px;font:italic 18px Georgia}
+#proclamation {bottom:13%}
+#pageant {top:11%;border-block:1px solid #dbb96c;font-style:normal}
+#pageant small {letter-spacing:.25em;text-transform:uppercase;font:12px Georgia}
+#pageant strong {display:block;color:#ffda87;font-size:clamp(20px,3vw,34px);margin-top:5px}
+#viewport.ceremony :is(.legend,.status-panel,.layer-rail,.controls-tip) {display:none}
+@media(max-width:700px){#proclamation{bottom:26%;font-size:14px}.actions{gap:2px}.actions button,.actions #mode{padding:4px}}

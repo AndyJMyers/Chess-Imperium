@@ -187,6 +187,7 @@ function createPieceModel(type, side) {
     const crown = mesh(new THREE.CylinderGeometry(.2,.24,.16,8), accent, .86); g.add(crown);
     const crossV=mesh(new THREE.BoxGeometry(.055,.34,.055),mats.gold,1.12); const crossH=mesh(new THREE.BoxGeometry(.24,.055,.055),mats.gold,1.14); g.add(crossV,crossH);
   }
+  equip(g,type,side);
   return g;
 }
 
@@ -472,7 +473,8 @@ let skipScene=false;
 const linear=t=>t;
 const wave=t=>Math.sin(Math.PI*t);
 const skipButton=document.querySelector('#skip');
-skipButton.addEventListener('click',()=>skipScene=true);
+function skip(){skipScene=true;silenceScene()}
+skipButton.addEventListener('click',skip);
 function tween(duration, update, ease=t=>1-Math.pow(1-t,3)) {
   if(mapOnly||skipScene){update(1);return Promise.resolve()}
   return new Promise(resolve=>tweens.push({start:performance.now(),duration,update,ease,resolve}));
@@ -558,6 +560,9 @@ function nearestKnight(side,c){
 }
 
 async function duel(actor,victim,spot){
+  const alternate=Math.random()<.5;
+  const quip=Math.random();
+  if(!skipScene&&quip<.25)play('appointment');
   const a=actor.group,b=victim.group,start=a.position.clone();
   const {arms,boots}=a.userData.gait;
   a.rotation.set(0,Math.PI/2,0,'YXZ');
@@ -574,6 +579,7 @@ async function duel(actor,victim,spot){
     return add(parent,new THREE.BoxGeometry(w,h,d),mat,x,y,z);
   }
   function hit(freq){
+    if(!skipScene&&actor.type!=='bishop')play('steel');
     tone(freq,.28,'sawtooth',.075);
     bursts.push(splatter(spot));
   }
@@ -583,12 +589,14 @@ async function duel(actor,victim,spot){
     b.position.y=spot.y+.14*wave(t);
   }
   async function charge(rider,summoned){
+    if(!skipScene)play('hooves');
     const origin=rider.position.clone();
     const line=spot.clone().add(new THREE.Vector3(-1.92,0,.24));
     const lance=add(rider,null,null,-.23,.56,0);
     box(lance,mats.gold,.058,.058,1.52,0,0,.48);
     add(lance,new THREE.ConeGeometry(.095,.32,8),silver,0,0,1.39).rotation.x=Math.PI/2;
-    box(lance,mats.obsidianRed,.03,.24,.31,0,-.12,1.02);
+    box(lance,actor.side==='white'?blueSilk:redSilk,.03,.24,.31,0,-.12,1.02);
+    add(lance,new THREE.ConeGeometry(.15,.26,10),silver,0,0,.2).rotation.x=Math.PI/2;
     await tween(680,t=>{
       rider.position.lerpVectors(origin,line,t);
       rider.rotation.x=-.25*wave(t);
@@ -596,9 +604,11 @@ async function duel(actor,victim,spot){
       stride(rider,t*4*Math.PI,1);
     },linear);
     tone(168,.14,'triangle',.065);
-    await tween(440,t=>{
+    if(alternate)cue(summoned?'By royal decree, once more!':'Over the top!');
+    await tween(alternate?690:440,t=>{
       rider.position.x=line.x+1.66*t*t;
-      rider.position.y=line.y+.13*Math.abs(Math.sin(t*3*Math.PI));
+      rider.position.y=line.y+(alternate?.77*wave(t):.13*Math.abs(Math.sin(t*3*Math.PI)));
+      lance.rotation.x=alternate?.55*wave(t):0;
       rider.rotation.x=.16*t;
       stride(rider,t*5*Math.PI,1);
     },linear);
@@ -612,6 +622,19 @@ async function duel(actor,victim,spot){
     },linear);
     lance.visible=false;
     const end=rider.position.clone();
+    if(alternate&&summoned){
+      await tween(490,t=>{
+        rider.rotation.y=Math.PI/2+Math.PI*t;
+        lance.rotation.x=-1.4*(1-t);lance.visible=true;
+        rider.position.x=end.x+.62*t;
+      });
+      await tween(550,t=>{
+        rider.position.x=end.x+.62-1.6*t*t;
+        stride(rider,t*5*Math.PI,1);
+      },linear);
+      hit(109);
+      end.copy(rider.position);lance.visible=false;
+    }
     await tween(900,t=>{
       rider.rotation.y=Math.PI/2+Math.PI*Math.min(1,t*4);
       rider.position.lerpVectors(end,origin,t);
@@ -632,6 +655,27 @@ async function duel(actor,victim,spot){
       const sword=add(a,null,null,-.28,.46,.14);
       box(sword,silver,.07,.78,.095,0,.4,0);
       box(sword,mats.gold,.08,.07,.37,0,.05,0);
+      add(sword,new THREE.ConeGeometry(.064,.16,4),silver,0,.86,0);
+      add(shield,new THREE.SphereGeometry(.11,10,8),mats.gold,0,.055,0);
+      if(alternate){
+        cue('The spinning blade');
+        await tween(780,t=>{
+          a.position.x=start.x-.38*wave(t);
+          sword.rotation.x=1.48*t;
+          shield.position.y=.48+.31*t;
+        });
+        await tween(880,t=>{
+          a.rotation.y=Math.PI/2+2*Math.PI*t;
+          a.position.x=start.x+.24*t;
+          a.position.y=start.y+.31*wave(t);
+        });
+        a.rotation.y=Math.PI/2;
+        hit(220);
+        cue('Shield bash!');
+        await tween(620,t=>{flinch(t);sword.rotation.x=1.48*(1-t);shield.position.z=.36-.34*wave(t)},linear);
+        await tween(260,t=>{shield.position.z=.36+.43*t;a.position.x=start.x+.24+.09*t},linear);
+        break;
+      }
       await tween(850,t=>{
         shield.position.z=.36+.42*wave(t);
         a.position.x=start.x+.25*wave(t);
@@ -669,6 +713,21 @@ async function duel(actor,victim,spot){
       effectGroup.attach(rock);
       const launch=rock.position.clone();
       const landing=spot.clone().add(new THREE.Vector3(0,.92,0));
+      if(alternate){
+        cue('A rain of stones!');
+        for(const sign of [-1,1]){
+          const stone=add(effectGroup,new THREE.DodecahedronGeometry(.15),mail);
+          await tween(590,t=>{
+            stone.position.lerpVectors(launch,landing,t);
+            stone.position.z+=sign*.68*wave(t);
+            stone.position.y+=1.24*wave(t);
+            stone.rotation.x=t*11;beam.rotation.x=-.82-2*wave(t);
+            rock.position.copy(launch);
+          },linear);
+          stone.visible=false;hit(61);
+          await tween(270,flinch,linear);
+        }
+      }
       await tween(940,t=>{
         rock.position.lerpVectors(launch,landing,t);
         rock.position.y+=.58*wave(t);
@@ -705,6 +764,20 @@ async function duel(actor,victim,spot){
         prev=next;
       }
       tone(55,.84,'sawtooth',.075);
+      if(!skipScene)play('thunder');
+      if(alternate){
+        cue('The circle of penance');
+        const ring=add(effectGroup,new THREE.TorusGeometry(.78,.035,6,36),flash,spot.x,spot.y+.04,spot.z);
+        ring.rotation.x=Math.PI/2;
+        await tween(1480,t=>{
+          const r=.78*(1-t);
+          ring.scale.setScalar(1-t);
+          bolt.position.x=spot.x+r*Math.cos(t*16);
+          bolt.position.z=spot.z+r*Math.sin(t*16);
+          light.intensity=4+3*Math.sin(t*30);
+          b.position.y=spot.y+.47*wave(t);b.rotation.y=-Math.PI/2+Math.PI*2*t;
+        },linear);
+      }
       await tween(810,t=>{
         bolt.visible=t<.44||t>.62;
         light.intensity=bolt.visible?12:0;
@@ -766,6 +839,19 @@ async function duel(actor,victim,spot){
       box(mace,mats.wood,.075,.82,.075,0,.32,0);
       add(mace,new THREE.DodecahedronGeometry(.21),mats.gold,0,.76,0);
       for(let i=0;i<4;i++)box(mace,silver,.05,.27,.46,0,.76,0).rotation.y=i*Math.PI/4;
+      add(mace,new THREE.ConeGeometry(.09,.22,6),silver,0,1.01,0);
+      if(alternate){
+        cue('The royal backswing');
+        await tween(910,t=>{
+          mace.rotation.x=1.55*t;mace.position.y=.49+.19*t;
+          a.rotation.y=Math.PI/2-2*t;
+        });
+        await tween(430,t=>a.rotation.y=Math.PI/2-2+2.55*t*t,linear);
+        hit(93);
+        await tween(620,t=>{a.rotation.y=Math.PI/2+.55+1.34*t;flinch(t)},linear);
+        await tween(390,t=>{a.rotation.y=Math.PI/2+1.89*(1-t*t);a.position.x=start.x+.17*t},linear);
+        break;
+      }
       await tween(1260,t=>{
         mace.rotation.x=-1.25*t;
         mace.position.y=.49+.46*t;
@@ -786,24 +872,26 @@ async function duel(actor,victim,spot){
     a.position.lerpVectors(last,start,t);
     a.rotation.x=lean*(1-t);
     arms.forEach((arm,i)=>arm.rotation.x=armAngles[i]*(1-t));
-    if(actor.type==='pawn'){
+    if(actor.type==='pawn'&&!alternate){
       boots[1].position.set(.13,.075+.51*(1-t),.14+.83*(1-t));
       boots[1].rotation.x=-1.2*(1-t);
     }
     b.position.x=spot.x+.63*t;
     b.position.y=spot.y+.21*t+.19*Math.abs(Math.sin(t*2*Math.PI))*(1-t);
     b.rotation.x=-Math.PI/2*Math.min(1,t*t*2);
-    b.rotation.z=0;
+    b.rotation.z=alternate?Math.PI*2*t:0;
   },linear);
   await Promise.all(bursts);
   props.forEach(o=>{o.removeFromParent();o.geometry?.dispose()});
   silver.dispose();flash.dispose();
   stride(a,0,0);stride(b,0,0);
   cue('Marshals! Bring the litter!');
+  if(!skipScene&&quip>.66)play('marshals');
   await bearers(victim,spot);
 }
 
 async function bearers(victim,spot){
+  const fatigue=Math.min(1,Math.max(0,((empire?256:32)-occupancy.size-1)/(empire?24:10)));
   const eye=camera.position.clone(),focus=controls.target.clone();
   const wide=spot.clone().add(new THREE.Vector3(1.48,2.1,Math.max(5,10.6/camera.aspect)));
   const pickup=spot.clone().add(new THREE.Vector3(1.48,.5,0));
@@ -834,6 +922,8 @@ async function bearers(victim,spot){
       const eye=mesh(new THREE.SphereGeometry(.026,8,6),mats.obsidian);
       eye.position.set(x,.67,.155);g.add(eye);
     }
+    const sweat=mesh(new THREE.SphereGeometry(.042,6,6),blueSilk);
+    sweat.scale.y=1.6;g.add(sweat);g.userData.sweat=sweat;
     limbs(g,.86);parade.add(g);return g;
   });
   effectGroup.add(parade);
@@ -842,12 +932,19 @@ async function bearers(victim,spot){
     parade.position.copy(centre);
     parade.position.x+=leaving?t*(2.2+wide.distanceTo(pickup)*camera.aspect*.46):2.32*(1-t);
     parade.position.y=centre.y+.065*Math.abs(Math.sin(phase));
-    bed.rotation.z=.055*Math.sin(phase);
-    crew.forEach((g,i)=>stride(g,phase+i*Math.PI,1));
+    bed.rotation.z=(.055+fatigue*.1)*Math.sin(phase);
+    crew.forEach((g,i)=>{
+      const step=phase+i*Math.PI;
+      stride(g,step,1-.34*fatigue);
+      g.rotation.x=fatigue*(.36+.14*Math.sin(step));
+      const drop=g.userData.sweat;
+      drop.visible=fatigue>.28;
+      drop.position.set(.16,.78-.33*((t*5+i*.5)%1),.115);
+    });
   }
   bed.position.y=.35;
   run(0,false);
-  await tween(1650,t=>run(t,false),linear);
+  await tween(1650+740*fatigue,t=>run(t,false),linear);
   const old=body.position.clone();
   await tween(870,t=>{
     bed.position.y=.35-.26*t;
@@ -856,7 +953,7 @@ async function bearers(victim,spot){
     body.position.y+=.41*wave(t);
   },linear);
   bed.attach(body);
-  cue('Steady, lads…');
+  cue(fatigue>.6?'Who ordered the heavy armour?':'Steady, lads…');
   await tween(1100,t=>{
     bed.position.y=.09+.36*t;
     bed.rotation.z=.29*Math.sin(t*3*Math.PI)*(1-t);
@@ -864,7 +961,15 @@ async function bearers(victim,spot){
     body.rotation.z=.25*Math.sin(t*4*Math.PI);
   },linear);
   tone(330,.16,'triangle',.04);
-  await tween(2050,t=>run(t,true),linear);
+  if(fatigue>.6){
+    await tween(1360,t=>{
+      bed.position.y=.45-.15*wave(t);
+      bed.rotation.z=.14*Math.sin(t*4*Math.PI);
+      crew.forEach((g,i)=>g.scale.y=1-wave(t)*(.23+.09*Math.sin(t*12+i*Math.PI)));
+    },linear);
+    cue('One more heave!');
+  }
+  await tween(2050+1160*fatigue,t=>run(t,true),linear);
   effectGroup.remove(parade);
   await tween(550,t=>widen(1-t));
   bed.remove(body);
@@ -961,8 +1066,6 @@ async function executeMove(move) {
     r.coord={...move.rookTo};r.hasMoved=true;
     occupancy.set(coordKey(r.coord),r);
   }
-  skipButton.hidden=true;
-  if(restoreMap)mapPanel.hidden=false;
   actor.hasMoved=true;
   actor.coord={...move.coord}; occupancy.set(coordKey(actor.coord),actor);
   enPassant=passRight(actor,from);
@@ -976,6 +1079,7 @@ async function executeMove(move) {
     crown(survivors[0]);
     succession='New emperor at '+describe(survivors[0].coord);
     lastAction.textContent+=' · '+succession;
+    await ceremony(survivors[0]);
   }
   report();
   turn=actor.side==='white'?'black':'white';
@@ -987,13 +1091,20 @@ async function executeMove(move) {
     statusCopy.textContent=sideNames[turn]+' has no legal move.';
     turnLabel.textContent=statusTitle.textContent;
     lastAction.textContent+=' · '+statusTitle.textContent;
-    if(check)fanfare();
+    if(check)await ceremony(king,actor.side);
+    else play('draw');
   } else {
     updateTurnUI();
     statusTitle.textContent=checkNotice||succession||sideNames[turn]+' to move';
     statusCopy.textContent=check?'Move the royal, block the attack or capture the attacker.':'Choose a piece, then select one of its illuminated destinations.';
     if(check)lastAction.textContent+=' · '+checkNotice;
+    if(!skipScene||mapOnly){
+      if(check)play('check');
+      else if(move.promotion&&!succession)play('promotion');
+    }
   }
+  skipButton.hidden=true;
+  if(restoreMap)mapPanel.hidden=false;
   controls.enabled=true; interactionLocked=false;
   ui('save').disabled=ui('mode').disabled=ui('reset-button').disabled=ui('tools').disabled=false;
   ply++;
@@ -1010,6 +1121,8 @@ function updateTurnUI(){
 }
 
 function tone(freq,duration,type='sine',volume=.03){
+  if(skipScene&&interactionLocked||!Number(ui('effects').value))return;
+  volume*=Number(ui('effects').value)/55;
   try{
     audioContext ||= new (window.AudioContext||window.webkitAudioContext)();
     const osc=audioContext.createOscillator(),gain=audioContext.createGain();
@@ -1017,7 +1130,6 @@ function tone(freq,duration,type='sine',volume=.03){
     osc.connect(gain).connect(audioContext.destination); osc.start(); osc.stop(audioContext.currentTime+duration);
   }catch{}
 }
-function fanfare(){ [0,140,280,430].forEach((d,i)=>setTimeout(()=>tone([262,330,392,523][i],.35,'triangle',.05),d)); }
 
 function pointerCoords(event){
   const r=renderer.domElement.getBoundingClientRect();
@@ -1211,7 +1323,8 @@ for(const [id,fn] of Object.entries({prev:()=>browse(-1),next:()=>browse(1),conf
 const arrows={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,1],arrowdown:[0,-1]};
 window.addEventListener('keydown',e=>{
   if(e.target===destinations||promotionDialog.open||e.target.tagName==='INPUT')return;
-  if(interactionLocked&&e.key===' '&&!dialog.open&&!matchDialog.open){e.preventDefault();if(!e.repeat)skipScene=true;return}
+  if(ui('mixer').open)return;
+  if(interactionLocked&&e.key===' '&&!dialog.open&&!matchDialog.open){e.preventDefault();if(!e.repeat)skip();return}
   if(dialog.open||matchDialog.open||e.altKey||e.ctrlKey||e.metaKey||interactionLocked)return;
   const k=e.key.toLowerCase();
   if((k==='enter'||k===' ')&&e.target.closest?.('button'))return;
@@ -1359,7 +1472,7 @@ function schedule(){
   statusTitle.textContent=opponent+' is thinking…';
   setTimeout(()=>{
     thinking=false;
-    if(matchDialog.open||dialog.open||gameOver||!computerTurn())return;
+    if(matchDialog.open||ui('mixer').open||dialog.open||gameOver||!computerTurn())return;
     const option=decide();
     if(option){selectPiece(option.p);executeMove(option.m)}
   },550);
@@ -1418,6 +1531,7 @@ function menu(){
   if(s)ui('resume').textContent='Resume '+(s.empire?'Empire':'Classic')+' · '+(s.opponent==='local'?'Two players':s.opponent)+' · '+s.ply+(s.ply===1?' turn':' turns');
   ui('storage').textContent=s?'Starting or loading a match replaces the autosave. Download it first to keep a copy.':'Progress saves after each turn in this browser.';
   configure();
+  silenceScene();sounds.get('score')?.pause();
   matchDialog.showModal();
 }
 function launch(s){
@@ -1451,7 +1565,7 @@ function launch(s){
       enPassant={pawn:p,square:{...p.coord,y:p.coord.y+(p.side==='white'?-1:1)}};
     }
   }else setupPieces();
-  started=true;matchDialog.close();
+  started=true;matchDialog.close();play('score');
   ui('mode').textContent=(empire?'Empire':'Classic')+' · Menu';
   ui('confirm').textContent='Select';
   ui('tactics').hidden=true;ui('tools').setAttribute('aria-expanded','false');
@@ -1595,9 +1709,180 @@ ui('file').onchange=async e=>{
   }catch{ui('storage').textContent='Cannot load this file. Choose a Chess Imperium JSON save.'}
 };
 matchDialog.addEventListener('cancel',e=>{if(!started)e.preventDefault()});
-matchDialog.addEventListener('close',schedule);
+matchDialog.addEventListener('close',()=>{if(started)play('score');schedule()});
+ui('mixer').addEventListener('close',schedule);
 dialog.addEventListener('close',schedule);
 
+const calls={
+  appointment:'A most unfortunate appointment.',
+  marshals:'Marshals! Mind the carpet.',
+  crown:'The crown passes. Long live the Emperor!',
+  check:'Check. Do try to look concerned.',
+  mate:'Checkmate! The realm is yours.',
+  promotion:'A promotion! How terribly modern.',
+  draw:'Stalemate. Tea, anyone?'
+};
+const channels=['music','effects','voice','subtitles'];
+const sounds=new Map();
+let spoken=null,captionTimer;
+function mix(){
+  for(const [name,clip] of sounds){
+    const channel=calls[name]?'voice':name==='score'||name==='triumph'?'music':'effects';
+    const duck=name==='score'&&(spoken||sounds.get('triumph')?.paused===false);
+    clip.volume=Number(ui(channel).value)/100*(duck?.18:name==='triumph'?.86:name==='cheer'?.52:1);
+  }
+  if(!ui('subtitles').checked)ui('proclamation').hidden=true;
+}
+function play(name){
+  if(!window.Audio)return;
+  if(!sounds.has(name)){
+    const clip=new Audio('./audio/'+name+'.mp3');
+    clip.loop=name==='score';
+    clip.onended=()=>{if(spoken===clip)spoken=null;mix()};
+    sounds.set(name,clip);
+  }
+  const clip=sounds.get(name);
+  if(name!=='score')clip.currentTime=0;
+  if(calls[name]){
+    spoken?.pause();spoken=clip;
+    const label=ui('proclamation');
+    label.textContent='“'+calls[name]+'”';label.hidden=!ui('subtitles').checked;
+    clearTimeout(captionTimer);captionTimer=setTimeout(()=>label.hidden=true,4700);
+  }
+  mix();
+  clip.play().catch(()=>{if(spoken===clip)spoken=null;mix()});
+  if(name==='triumph')mix();
+}
+function silenceScene(){
+  for(const [name,clip] of sounds)if(name!=='score')clip.pause();
+  spoken=null;ui('proclamation').hidden=true;mix();
+}
+function soundControls(){
+  let prefs={};
+  try{prefs=JSON.parse(localStorage.getItem('imperium.audio')||'{}')}catch{}
+  for(const key of channels){
+    const el=ui(key),attr=key==='subtitles'?'checked':'value';
+    if(prefs?.[key]!=null)el[attr]=prefs[key];
+    el.oninput=()=>{
+      mix();
+      try{localStorage.setItem('imperium.audio',JSON.stringify(Object.fromEntries(channels.map(k=>[k,k==='subtitles'?ui(k).checked:ui(k).value]))))}catch{}
+    };
+  }
+  ui('audio-settings').onclick=ui('menu-sound').onclick=()=>ui('mixer').showModal();
+}
+const blueSilk=new THREE.MeshStandardMaterial({color:0x154591,roughness:.65});
+const redSilk=new THREE.MeshStandardMaterial({color:0xad213a,roughness:.64});
+const mail=new THREE.MeshStandardMaterial({color:0x8798aa,metalness:.58,roughness:.32});
+function equip(g,type,side){
+  const cloth=side==='white'?blueSilk:redSilk;
+  const metal=side==='white'?mats.ivory:mail;
+  function fit(geo,mat,x,y,z){
+    const o=mesh(geo,mat);o.position.set(x,y,z);g.add(o);return o;
+  }
+  const badge=new THREE.Shape();
+  badge.moveTo(-.12,.13);badge.lineTo(.12,.13);badge.lineTo(.105,-.036);
+  badge.lineTo(0,-.15);badge.lineTo(-.105,-.036);badge.closePath();
+  fit(new THREE.ExtrudeGeometry(badge,{depth:.012,bevelSize:.009,bevelThickness:.006,bevelSegments:1}),cloth,0,.37,.17);
+  if(side==='white'){
+    fit(new THREE.BoxGeometry(.035,.2,.018),mats.gold,0,.38,.2);
+    fit(new THREE.BoxGeometry(.155,.035,.018),mats.gold,0,.405,.2);
+  }else fit(new THREE.OctahedronGeometry(.087),mats.gold,0,.38,.2).scale.set(.8,1.15,.36);
+  for(const sign of [-1,1]){
+    fit(new THREE.SphereGeometry(.115,10,6,0,Math.PI*2,0,1.75),metal,sign*.205,.515,0);
+  }
+  fit(new THREE.TorusGeometry(.198,.019,6,16),mats.gold,0,.535,0).rotation.x=Math.PI/2;
+  if(type==='king'||type==='queen'||type==='bishop'){
+    const cloak=fit(new THREE.CylinderGeometry(.195,.32,.49,14,1,true,Math.PI*.57,Math.PI*.86),cloth,0,.32,-.02);
+    cloak.rotation.x=.22;
+    fit(new THREE.OctahedronGeometry(.061),cloth,0,.9,.188);
+  }else{
+    fit(new THREE.CylinderGeometry(.19,.21,.062,12),metal,0,.789,0);
+    if(type==='knight'||type==='pawn'){
+      const plume=fit(new THREE.SphereGeometry(.076,10,8),cloth,0,type==='pawn'?1.04:1.02,-.08);
+      plume.scale.set(.66,1.6,2.1);plume.rotation.x=.51;
+      fit(new THREE.BoxGeometry(.037,.135,.04),mail,0,.706,.176);
+    }
+  }
+}
+
+async function ceremony(royal,winningSide=null){
+  const finale=!!winningSide;
+  if(skipScene||mapOnly){
+    if(mapOnly)play(finale?'mate':'crown');
+    return;
+  }
+  const origin=worldPos(royal.coord),eye=camera.position.clone(),focus=controls.target.clone();
+  const panel=ui('pageant');
+  ui('edict').textContent=finale?'Checkmate':'Imperial succession';
+  ui('honour').textContent=finale?sideNames[winningSide]+' victorious':'Long live the Emperor';
+  viewport.classList.toggle('ceremony',true);panel.hidden=false;
+  const saved=pieces.filter(p=>p.group.visible);
+  const planes=boardGroup.children.filter(g=>g.visible);
+  saved.forEach(p=>p.group.visible=false);planes.forEach(g=>g.visible=false);
+  const stage=new THREE.Group();stage.position.copy(origin);effectGroup.add(stage);
+  function put(parent,geometry,mat,x,y,z){
+    const o=mesh(geometry,mat);o.position.set(x,y,z);parent.add(o);return o;
+  }
+  const winner=winningSide||royal.side;
+  const fabric=winner==='white'?blueSilk:redSilk;
+  const dais=put(stage,new THREE.CylinderGeometry(1.7,1.86,.19,32),mats.obsidian,0,-.11,0);
+  put(stage,new THREE.TorusGeometry(1.69,.035,6,48),mats.gold,0,0,0).rotation.x=Math.PI/2;
+  const ruler=createPieceModel('king',royal.side);limbs(ruler);stage.add(ruler);
+  const guards=[];
+  for(const sign of [-1,1]){
+    const guard=createPieceModel('knight',winner);limbs(guard);
+    guard.position.set(sign*.94,.01,-.23);guard.rotation.y=-sign*.48;
+    stage.add(guard);guards.push(guard);
+    put(stage,new THREE.CylinderGeometry(.025,.025,2.38,8),mats.gold,sign*1.35,1.18,-.69);
+    put(stage,new THREE.OctahedronGeometry(.1),mats.gold,sign*1.35,2.41,-.69);
+    put(stage,new THREE.BoxGeometry(.57,1.3,.04),fabric,sign*1.35,1.59,-.68);
+    put(stage,new THREE.BoxGeometry(.47,.47,.055),mats.gold,sign*1.35,1.61,-.65).rotation.z=Math.PI/4;
+    put(stage,new THREE.BoxGeometry(.31,.31,.06),fabric,sign*1.35,1.61,-.62).rotation.z=Math.PI/4;
+  }
+  const diadem=new THREE.Group();stage.add(diadem);
+  put(diadem,new THREE.CylinderGeometry(.315,.245,.15,16),mats.gold,0,0,0);
+  for(let i=0;i<8;i++){
+    const x=Math.cos(i*Math.PI/4)*.26,z=Math.sin(i*Math.PI/4)*.26;
+    put(diadem,new THREE.ConeGeometry(.096,.23,6),mats.gold,x,.16,z);
+    put(diadem,new THREE.OctahedronGeometry(.047),fabric,x,.29,z);
+  }
+  const sparks=new THREE.InstancedMesh(new THREE.BoxGeometry(.045,.09,.015),mats.gold,128);
+  const dummy=new THREE.Object3D();stage.add(sparks);sparks.frustumCulled=false;
+  const lamp=new THREE.PointLight(0xffcb70,8,7);lamp.position.set(.5,2.6,1.1);stage.add(lamp);
+  play('triumph');play(finale?'mate':'crown');
+  let cheered=false;
+  await tween(finale?7200:5550,t=>{
+    const a=Math.min(1,t*2.35),b=Math.max(0,Math.min(1,(t-.36)*3));
+    const radius=Math.max(4.85,5.2/camera.aspect)+1.2*(1-a);
+    const angle=(t-.5)*1.12;
+    camera.position.copy(origin).add(new THREE.Vector3(Math.sin(angle)*radius,2.12+.55*wave(t),Math.cos(angle)*radius));
+    controls.target.copy(origin);controls.target.y+=1.02;camera.lookAt(controls.target);
+    ruler.rotation.x=finale?1.31*a*a:.42*wave(a);
+    ruler.position.y=finale?.16*a:0;
+    diadem.position.set(finale?.6*a:0,finale?1.03*(1-a)+.31*a+.42*wave(a):.99+1.9*(1-a)**2,finale?.91*a:0);
+    diadem.rotation.set(finale?a*1.42:0,5*(1-a),0);
+    for(const g of guards){
+      g.rotation.x=finale?0:.45*wave(a);
+      g.userData.gait.arms.forEach(arm=>arm.rotation.x=-b*(2.37+.24*Math.sin(t*35)));
+    }
+    if(!cheered&&a===1&&!skipScene){cheered=true;play('cheer')}
+    sparks.visible=b>0;
+    for(let i=0;i<128;i++){
+      const u=(i*.618+t*1.38)%1;
+      dummy.position.set(1.85*Math.cos(i*13.7+u),3.25-3.5*u,1.55*Math.sin(i*2.39+u));
+      dummy.rotation.set(i+t*21,i*2+t*18,t*15);dummy.scale.setScalar(b*wave(u));
+      dummy.updateMatrix();sparks.setMatrixAt(i,dummy.matrix);
+    }
+    sparks.instanceMatrix.needsUpdate=true;
+  },linear);
+  effectGroup.remove(stage);
+  stage.traverse(o=>{if(o.geometry&&o.geometry!==shoeShape)o.geometry.dispose()});
+  sparks.dispose();
+  saved.forEach(p=>p.group.visible=true);planes.forEach(g=>g.visible=true);
+  camera.position.copy(eye);controls.target.copy(focus);camera.lookAt(focus);
+  panel.hidden=true;viewport.classList.toggle('ceremony',false);
+}
+soundControls();
 buildBoard();
 ui('formation').value=empire?'empire':'classic';
 ui('opponent').value='local';
