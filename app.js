@@ -216,13 +216,80 @@ function createPieceModel(type, side) {
   return g;
 }
 
-function addPiece(type, side, coord) {
+const houses={
+  white:['Alaric','Edmund','Oswin','Leofric','Godfrey','Aldred','Baldwin','Theobald'],
+  black:['Magnus','Conrad','Ulric','Roland','Sigurd','Roderic','Osmund','Wolfram']
+};
+const liveries=['#195b96','#af3829','#007563','#754589','#b06012','#334065','#9a3262','#386424'];
+const emblems=['✠','◆','✦','☾','♜','⚔','⚜','✶'];
+const royalName=p=>houses[p.side][p.house]||'';
+function standard(group,house,side){
+  const cloth=new THREE.MeshStandardMaterial({color:liveries[house]});
+  const trim=side==='white'?mats.ivory:mats.gold;
+  function place(shape,mat,x,y,z){
+    const part=mesh(shape,mat);part.position.set(x,y,z);group.add(part);return part;
+  }
+  place(new THREE.CylinderGeometry(.015,.015,1.12,6),mats.gold,-.28,.6,-.19);
+  place(new THREE.BoxGeometry(.27,.34,.024),cloth,-.16,.94,-.19);
+  for(const z of [-.207,-.173]){
+    place(new THREE.BoxGeometry(.18,.034,.01),trim,-.16,.94,z).rotation.z=house*Math.PI/4;
+    if(house<4)place(new THREE.BoxGeometry(.034,.18,.01),trim,-.16,.94,z).rotation.z=house*Math.PI/4;
+  }
+  for(let i=0;i<house+3;i++){
+    const angle=i*2*Math.PI/(house+3);
+    place(new THREE.ConeGeometry(.041,.1+.03*(house%3),5),cloth,.175*Math.cos(angle),.98,.175*Math.sin(angle));
+  }
+}
+// Saved positions preserve roster order, including after a pawn changes rank.
+// Remove casualties in order to recover identities from earlier saves as well.
+function muster(book,army,turns){
+  const first=book.length?book[0].position.map(unpackPiece):army;
+  const housesUsed={white:0,black:0};
+  const all=first.map(p=>({side:p.side,type:p.type,origin:describe(p.coord),
+    house:p.type==='king'?housesUsed[p.side]++:null,points:0,kills:0,reign:0}));
+  let living=all.slice();
+  for(let i=0;i<book.length;i++){
+    const e=book[i],rank=e.position.map(unpackPiece);
+    const at=c=>rank.findIndex(p=>coordKey(p.coord)===coordKey(c));
+    const actor=living[at(e.from)];
+    rank.forEach((p,j)=>{
+      if(living[j]&&(p.emperor||p.type==='king'&&!empire))living[j].reign++;
+    });
+    if(!actor)continue;
+    actor.lastTurn=turns-book.length+i+1;
+    if(e.promotion){actor.type=e.promotion;actor.points+=prices[e.promotion]-1}
+    if(!e.capture)continue;
+    const victim=at(e.to);
+    const lost=[victim<0&&e.ep?at(e.ep):victim];
+    if(e.doubleFall){
+      const heirs=rank.filter(p=>p.side!==e.side&&p.type==='king'&&!p.emperor).sort(byPrecedence);
+      if(heirs.length)lost.push(at(heirs[0].coord));
+    }
+    for(const j of lost){
+      const fallen=living[j];
+      if(!fallen)continue;
+      fallen.fell=turns-book.length+i+1;
+      fallen.place=describe(rank[j].coord);
+      fallen.fate=j!==lost[0]?'Surrendered':rank[j].emperor?'Emperor slain':'Fallen';
+      actor.kills++;actor.points+=prices[fallen.type];
+      fallen.by=actor;
+    }
+    living=living.filter((_,j)=>!lost.includes(j));
+  }
+  return {all,living};
+}
+const byPrecedence=(a,b)=>a.coord.z-b.coord.z||a.coord.x-b.coord.x||a.coord.y-b.coord.y;
+function addPiece(type, side, coord,house) {
   const model = createPieceModel(type, side);
   limbs(model);
   model.position.copy(worldPos(coord));
   model.rotation.y = side === 'white' ? 0 : Math.PI;
   pieceGroup.add(model);
   const p = { type, side, coord: { ...coord }, group: model, alive: true, phase: Math.random() * Math.PI * 2 };
+  if(type==='king'){
+    p.house=house??court(side).length;
+    standard(model,p.house,side);
+  }
   model.traverse(o => { if (o.isMesh) { o.userData.piece = p; pickables.push(o); } });
   pieces.push(p); occupancy.set(coordKey(coord), p);
   return p;
@@ -245,10 +312,10 @@ function setupPieces() {
 }
 function court(side){
   return pieces.filter(p=>p.alive&&p.side===side&&p.type==='king')
-    .sort((a,b)=>a.coord.z-b.coord.z||a.coord.x-b.coord.x||a.coord.y-b.coord.y);
+    .sort(byPrecedence);
 }
 function title(p){
-  return empire&&p.type==='king'?(p.emperor?'Emperor':'Vassal king'):pieceNames[p.type];
+  return p.type==='king'?((p.emperor?'Emperor ':empire?'Vassal king ':'King ')+royalName(p)):pieceNames[p.type];
 }
 function crown(p){
   p.emperor=true;
@@ -423,6 +490,11 @@ function moveLabel(m){
 }
 
 function clearHighlights() {
+  if(ghost){
+    effectGroup.remove(ghost);
+    ghost.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
+    ghost=null;
+  }
   highlights.forEach(h=>{ effectGroup.remove(h.mesh); const i=pickables.indexOf(h.mesh); if(i>=0) pickables.splice(i,1); h.mesh.geometry.dispose(); h.mesh.material.dispose(); });
   highlights=[];
   if(selected) selected.group.scale.setScalar(1);
@@ -512,7 +584,7 @@ function skip(){skipScene=true;silenceScene()}
 skipButton.addEventListener('click',skip);
 function tween(duration, update, ease=t=>1-Math.pow(1-t,3)) {
   if(skipScene){update(1);return Promise.resolve()}
-  return new Promise((resolve,reject)=>tweens.push({start:performance.now(),duration,update,ease,resolve,reject}));
+  return new Promise((resolve,reject)=>tweens.push({start:performance.now(),duration:duration/(tempo()||1),update,ease,resolve,reject}));
 }
 function cue(text){
   info.textContent=text;
@@ -596,7 +668,7 @@ function nearestKnight(side,c){
 
 async function duel(actor,victim,spot){
   const {alternate,quip}=performanceChoice;
-  if(!skipScene&&quip<.25)play('appointment');
+  if(!skipScene&&quip<.25&&!victim.emperor)play('appointment');
   const a=actor.group,b=victim.group,start=a.position.clone();
   const {arms,boots}=a.userData.gait;
   a.rotation.set(0,Math.PI/2,0,'YXZ');
@@ -901,6 +973,30 @@ async function duel(actor,victim,spot){
     }
   }
   if(!['queen','knight'].includes(actor.type))hit(actor.type==='rook'?48:75);
+  if(victim.emperor){
+    cue('The crown is struck from '+royalName(victim)+'!');
+    const diadem=add(effectGroup,new THREE.TorusGeometry(.23,.05,8,16),mats.gold);
+    for(let i=0;i<6;i++){
+      const angle=i*Math.PI/3;
+      add(diadem,new THREE.ConeGeometry(.05,.18,6),mats.gold,.21*Math.cos(angle),.21*Math.sin(angle),0).rotation.x=Math.PI/2;
+    }
+    b.children.filter(o=>o.geometry?.type==='TorusGeometry').forEach(o=>o.visible=false);
+    await tween(1500,t=>{
+      diadem.position.set(spot.x+.94*t,spot.y+1.02*(1-t)+1.4*wave(t)+.15*t,spot.z+.65*t);
+      diadem.rotation.set(t*7.85,t*6.28,0);
+      b.rotation.x=-.69*t;b.position.y=spot.y+.13*t;
+    },linear);
+    if(!skipScene)play('steel');
+  }else if(quip>.73){
+    cue('A tactical retreat!');
+    await tween(1290,t=>{
+      const run=wave(t);
+      b.rotation.set(.32*run,Math.PI/2-Math.PI*t**4,0,'YXZ');
+      b.position.set(spot.x+.88*run,spot.y+.09*Math.abs(Math.sin(t*7*Math.PI)),spot.z+.25*run);
+      stride(b,t*7*Math.PI,run);
+    },linear);
+    cue('Too late!');
+  }
   const last=a.position.clone(),lean=a.rotation.x,armAngles=arms.map(arm=>arm.rotation.x);
   await tween(860,t=>{
     a.position.lerpVectors(last,start,t);
@@ -914,11 +1010,31 @@ async function duel(actor,victim,spot){
     b.position.y=spot.y+.21*t+.19*Math.abs(Math.sin(t*2*Math.PI))*(1-t);
     b.rotation.x=-Math.PI/2*Math.min(1,t*t*2);
     b.rotation.z=alternate?Math.PI*2*t:0;
+    if(alternate){
+      const arc=wave(t);
+      switch(actor.type){
+        case 'pawn': b.rotation.z=.55*arc;b.position.x+=.22*Math.sin(4*Math.PI*t)*arc;break;
+        case 'rook': b.position.y+=1.17*arc;b.rotation.x-=Math.PI*2*t;break;
+        case 'bishop': b.rotation.z=.31*Math.sin(t*45)*arc;b.position.y+=.36*arc;break;
+        case 'knight': b.position.z=spot.z+.58*arc;b.rotation.y=-Math.PI/2+Math.PI*2*t;break;
+        case 'queen': b.position.y+=.55*arc;b.rotation.z=-Math.PI*4*t;break;
+        case 'king': b.position.y+=.37*Math.abs(Math.sin(t*Math.PI*3))*(1-t);b.rotation.z=.4*arc;break;
+      }
+    }
   },linear);
   await Promise.all(bursts);
   props.forEach(o=>{o.removeFromParent();o.geometry?.dispose()});
   silver.dispose();flash.dispose();
   stride(a,0,0);stride(b,0,0);
+  if(quip<.38||victim.emperor){
+    cue(victim.emperor?'The throne lies empty!':'Is that all you have?');
+    await tween(1140,t=>{
+      arms[1].rotation.x=-2.7*wave(t);
+      a.rotation.z=.15*Math.sin(4*Math.PI*t);
+      a.position.y=start.y+.15*Math.abs(Math.sin(t*2*Math.PI));
+    },linear);
+    stride(a,0,0);
+  }
   cue('Marshals! Bring the litter!');
   if(!skipScene&&quip>.66)play('marshals');
   await bearers(victim,spot);
@@ -987,6 +1103,23 @@ async function bearers(victim,spot){
     body.position.y+=.41*wave(t);
   },linear);
   bed.attach(body);
+  if(performanceChoice.quip>.38&&performanceChoice.quip<.68){
+    cue('Your other left!');
+    await tween(920,t=>{
+      const dip=wave(t);
+      crew[0].rotation.x=.94*dip;crew[0].scale.y=.65-.28*dip;
+      crew[1].rotation.z=-.29*dip;
+      const drop=Math.max(0,(t-.58)/.42);
+      bed.rotation.z=.31*dip;
+      bed.position.y=.09+.35*(t<.58?t/.58:1-drop*drop);
+    },linear);
+    tone(72,.22,'triangle',.11);
+    cue('I said lift, not tip!');
+    await tween(900,t=>{
+      bed.position.y=.09+.10*Math.abs(Math.sin(t*5*Math.PI))*(1-t)**3;
+      crew.forEach((g,i)=>g.userData.gait.arms[i].rotation.x=-2.1*wave(t));
+    },linear);
+  }
   cue(fatigue>.6?'Who ordered the heavy armour?':'Steady, lads…');
   await tween(1100,t=>{
     bed.position.y=.09+.36*t;
@@ -1122,7 +1255,8 @@ async function executeMove(move) {
   drawMap();
   info.textContent=gameOver?'Match concluded':'Use ‹ › or [ ] to browse pieces';
   save();
-  action?.();
+  if(action)action();
+  else if(gameOver)openCourt();
   schedule();
 }
 
@@ -1137,9 +1271,12 @@ async function playMove(move){
   clearHighlights();
   const targetPos=worldPos(move.coord);
   occupancy.delete(coordKey(from));
-  skipScene=!activeRenderer();
+  skipScene=!activeRenderer()||tempo()===0;
   skipButton.hidden=skipScene;
   if(!skipScene)showMap(false);
+  const tracking=!skipScene&&ui('follow').checked&&(reviewing||computerTurn());
+  const eye=camera.position.clone(),focus=controls.target.clone();
+  if(tracking)await trackMove(from,move.coord);
   const facing=actor.group.rotation.y;
   actor.group.rotation.order='YXZ';
   if(move.capture){
@@ -1176,9 +1313,9 @@ async function playMove(move){
   let succession='';
   if(fallen?.emperor && survivors.length){
     crown(survivors[0]);
-    succession='New emperor at '+describe(survivors[0].coord);
+    succession=title(survivors[0])+' crowned at '+describe(survivors[0].coord);
     lastAction.textContent+=' · '+succession;
-    await ceremony(survivors[0]);
+    await ceremony(survivors[0],null,false,fallen);
   }
   report();
   turn=actor.side==='white'?'black':'white';
@@ -1202,6 +1339,13 @@ async function playMove(move){
       else if(move.promotion&&!succession)play('promotion');
     }
   }
+  if(tracking){
+    const end=camera.position.clone(),aim=controls.target.clone();
+    await tween(650,t=>{
+      camera.position.lerpVectors(end,eye,t);controls.target.lerpVectors(aim,focus,t);camera.lookAt(controls.target);
+    });
+  }
+  if(gameOver&&check&&!skipScene)await procession(actor.side);
   cursor={...actor.coord};
 }
 
@@ -1337,6 +1481,8 @@ function drawMap(){
     const b=document.createElement('button');
     b.className=[(x+y)%2?'':'dark',p?.side,p?.emperor?'ruler':'',p&&p===selected?'chosen':'',move?'available':'',move?.capture?'enemy':''].filter(Boolean).join(' ');
     if(ui('threats').checked&&attacked(c,turn))b.className+=' danger';
+    if(recent(c))b.className+=' recent';
+    if(move&&selected)b.setAttribute('data-preview',symbols[selected.type]);
     b.textContent=p?symbols[p.type]:move?'•':'';
     b.title=describe(c)+(p?' · '+sideNames[p.side]+' '+title(p):'')+(move?moveLabel(move):'');
     b.setAttribute('aria-label',b.title);
@@ -1374,6 +1520,7 @@ function showCursor(c){
   const label=p?(move?'Capture ':p.side==='white'?'Ivory ':'Obsidian ')+title(p):move?'Move':selected?'Unavailable':'Empty';
   info.textContent=describe(c)+' · '+label;
   markLevel(c.z);
+  previewMove(move?.move);
   const ndc=marker.position.clone().project(camera);
   if(Math.abs(ndc.x)>.78 || Math.abs(ndc.y)>.68 || Math.abs(ndc.z)>1)
     translate(marker.position.clone().sub(controls.target));
@@ -1461,9 +1608,9 @@ for(const [id,fn] of Object.entries({prev:()=>browse(-1),next:()=>browse(1),conf
   'zoom-in':()=>view('+'),'zoom-out':()=>view('-'),home:()=>view('home')}))bind(document.querySelector('#'+id),fn);
 const arrows={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,1],arrowdown:[0,-1]};
 window.addEventListener('keydown',e=>{
-  if(e.target!==ui('begin')&&!e.repeat)retryMusic();
+  if(e.target!==ui('intro-music')&&!e.repeat)retryMusic();
   if(e.target===destinations||promotionDialog.open||e.target.tagName==='INPUT')return;
-  if(ui('mixer').open||ui('chronicle').open)return;
+  if(ui('mixer').open||ui('chronicle').open||scroll.open||e.target.tagName==='BUTTON'&&e.key==='Enter')return;
   if(reviewing&&e.key==='Escape'){stopReview();return}
   if(interactionLocked&&e.key===' '&&!dialog.open&&!matchDialog.open){e.preventDefault();if(!e.repeat)skip();return}
   if(dialog.open||matchDialog.open||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -1624,12 +1771,12 @@ function decide(){
   return shortlist.sort(best)[0];
 }
 function schedule(){
-  if(!started||interactionLocked||thinking||gameOver||!computerTurn()||matchDialog.open||ui('chronicle').open)return;
+  if(!started||interactionLocked||thinking||gameOver||!computerTurn()||matchDialog.open||scroll.open||ui('chronicle').open)return;
   thinking=true;
   statusTitle.textContent=opponent+' is thinking…';
   setTimeout(()=>{
     thinking=false;
-    if(interactionLocked||matchDialog.open||ui('chronicle').open||ui('mixer').open||dialog.open||gameOver||!computerTurn())return;
+    if(interactionLocked||matchDialog.open||scroll.open||ui('chronicle').open||ui('mixer').open||dialog.open||gameOver||!computerTurn())return;
     const option=decide();
     if(option){selectPiece(option.p);executeMove(option.m)}
   },550);
@@ -1686,6 +1833,87 @@ function undoMove(){
   save();focusBoard();battleMusic();schedule();
   info.textContent='Move undone · '+sideNames[turn]+' to move';
 }
+const scroll=ui('manuscript');
+function ink(parent,tag,text,cls=''){
+  const node=document.createElement(tag);
+  node.className=cls;node.textContent=text;parent.append(node);return node;
+}
+function identity(p){
+  return p.house!=null?royalName(p):pieceNames[p.type]+' of '+p.origin;
+}
+function openCourt(){
+  const {all}=muster(logbook,snapshot().army,ply);
+  const win=gameOver&&positionStatus(turn).check;
+  const decisive=win&&all.find(p=>p.lastTurn===ply);
+  if(decisive)decisive.points+=prices.king;
+  const result=win?sideNames[opposite(turn)]+' victorious':gameOver?'Stalemate':'The Imperial Court';
+  ui('scroll-title').textContent=result;
+  ui('inscription').textContent=describeLayout(boardCount,setCount)+' · '+ply+(ply===1?' turn':' turns')+
+    (ply>logbook.length?' · Record begins on turn '+(ply-logbook.length+1):'');
+  const honours=ui('honours'),tree=ui('dynasties'),losses=ui('casualties');
+  for(const node of [honours,tree,losses])node.replaceChildren();
+  for(const [label,key,units] of [['Most valuable piece','points','points'],['Greatest executioner','kills','taken'],['Longest reign','reign','turns']]){
+    const best=all.reduce((a,b)=>a[key]>=b[key]?a:b);
+    const medal=ink(honours,'div','');
+    ink(medal,'small',label);
+    const ties=all.filter(p=>p[key]===best[key]);
+    const unit=best[key]===1?units.replace(/s$/,''):units;
+    const names=ties.slice(0,2).map(identity).join(' & ')+(ties.length>2?' +'+(ties.length-2):'');
+    ink(medal,'strong',best[key]?names:'—');
+    ink(medal,'span',best[key]?(ties.length>1?'Shared':sideNames[best.side])+' · '+best[key]+' '+unit:'Awaiting distinction');
+  }
+  for(const side of ['white','black']){
+    const column=ink(tree,'section','');
+    const order=court(side).sort((a,b)=>Number(!!b.emperor)-Number(!!a.emperor));
+    ink(column,'h3',sideNames[side]+' · '+order.length+'/'+setCount);
+    const kin=all.filter(p=>p.side===side&&p.house!=null);
+    const herald=(parent,member)=>{
+      const seal=ink(parent,'span',emblems[member.house],'seal');
+      seal.style.backgroundColor=liveries[member.house];
+    };
+    if(!order.length)ink(column,'p','The imperial line has fallen.');
+    order.forEach((king,i)=>{
+      const row=ink(column,'div','','claim');
+      herald(row,king);
+      const detail=ink(row,'div','');
+      ink(detail,'strong',i===0?title(king):(i===1?'Heir · ':'No. '+i+' · ')+royalName(king));
+      ink(detail,'span',describe(king.coord)+(win&&side===turn?' · Defeated':attacked(king.coord,side)?' · Under attack':''));
+    });
+    ink(column,'h4','Family tree');
+    function branch(parent,i){
+      const member=kin[i];if(!member)return;
+      const node=ink(parent,'div','','branch');
+      ink(node,'span',royalName(member)+(member.fell?' † '+member.fate+' · turn '+member.fell:''),member.fell?'fallen':'');
+      branch(node,2*i+1);branch(node,2*i+2);
+    }
+    branch(column,0);
+    const tally=ink(losses,'section','');
+    const dead=all.filter(p=>p.side===side&&p.fell).sort((a,b)=>a.fell-b.fell);
+    const total=setCount*16-pieces.filter(p=>p.side===side&&p.alive).length;
+    ink(tally,'h3',sideNames[side]+' · '+total+' lost');
+    if(!total)ink(tally,'p','No casualties');
+    if(total>dead.length)ink(tally,'p',(total-dead.length)+' before the surviving record');
+    for(const p of dead){
+      const row=ink(tally,'div','','loss');
+      ink(row,'strong',p.fell+' · '+identity(p));
+      ink(row,'span',p.fate+' at '+p.place+' · '+identity(p.by));
+    }
+  }
+  ui('rematch').hidden=!gameOver;
+  ui('scroll-replay').disabled=!logbook.length||!activeRenderer();
+  scroll.showModal();ui('parchment').scrollTop=0;
+}
+ui('lineage').onclick=()=>afterMove(openCourt);
+ui('close-scroll').onclick=()=>scroll.close();
+ui('scroll-book').onclick=()=>{scroll.close();openBook()};
+ui('scroll-replay').onclick=()=>{scroll.close();review(logbook.map((_,i)=>i),true)};
+ui('to-court').onclick=()=>{scroll.close();menu()};
+ui('rematch').onclick=()=>{
+  if(!window.confirm('Replace this battle with a fresh match using the same settings?'))return;
+  scroll.close();setupLayout(boardCount,setCount);ui('opponent').value=opponent;ui('army').value=human;
+  ui('allow-undo').checked=allowUndo;launch(null);
+};
+scroll.addEventListener('close',schedule);
 function displayBook(){
   const stats=ui('stats'),list=ui('moves');
   stats.replaceChildren();list.replaceChildren();
@@ -1736,7 +1964,7 @@ function openBook(){
   ui('moves').scrollTop=0;
 }
 function stopReview(){endReview=true;skip()}
-async function review(indices){
+async function review(indices,fromCourt=false){
   if(reviewing||interactionLocked||!indices.length)return;
   const live=snapshot(),eye=camera.position.clone(),focus=controls.target.clone();
   const wasSolo=solo,wasMap=mapOpen,wasTools=!ui('tactics').hidden;
@@ -1750,7 +1978,7 @@ async function review(indices){
       if(endReview)break;
       const entry=logbook[i];
       if(i!==lastIndex+1){
-        loadPosition(pastPosition(live,i));
+        loadPosition({...pastPosition(live,i),logbook:logbook.slice(0,i)});
         report();filterLevel();applyOpacity();
       }
       const actor=occupancy.get(coordKey(entry.from));
@@ -1781,7 +2009,7 @@ async function review(indices){
     const action=pendingAction;pendingAction=null;
     if(action){action();schedule()}
     else{
-      openBook();
+      if(fromCourt&&!failed)openCourt();else openBook();
       if(failed)ui('book-note').textContent='Replay interrupted. Your match is unchanged.';
     }
   }
@@ -1903,7 +2131,6 @@ function launch(s){
   if(interactionLocked)return;
   const layout=s?savedLayout(s):{boardCount:Number(ui('boards').value),setCount:Number(ui('sets').value)};
   if(!deployment(layout.boardCount,layout.setCount))return;
-  if(!s&&stored()&&!window.confirm('Start a new match and replace your autosave?'))return;
   boardCount=layout.boardCount;setCount=layout.setCount;
   empire=setCount>1;
   layers.forEach(b=>b.hidden=Number(b.dataset.layer)>=boardCount);
@@ -1942,8 +2169,9 @@ function loadPosition(s){
     openingCamera.x*=-1;openingCamera.z*=-1;
   }
   if(s){
-    for(const data of s.army){
-      const p=addPiece(data.type,data.side,data.coord);
+    const roster=muster(s.logbook||[],s.army,s.ply);
+    for(const [index,data] of s.army.entries()){
+      const p=addPiece(data.type,data.side,data.coord,roster.living[index]?.house);
       p.hasMoved=data.hasMoved;
       if(data.emperor)crown(p);
     }
@@ -1988,10 +2216,72 @@ function applyOpacity(){
   for(const g of boardGroup.children)if(g.userData.layer!==undefined)fade(g,opacity[g.userData.layer]);
   for(const p of pieces)if(p.alive)fade(p.group,opacity[p.coord.z]);
 }
+const recentInk=new THREE.MeshBasicMaterial({color:0x55caff,transparent:true,opacity:.78,side:THREE.DoubleSide,depthWrite:false});
+const recentRing=new THREE.RingGeometry(.39,.46,28);
+const ghostInk=new THREE.MeshBasicMaterial({color:0xa2ffed,transparent:true,opacity:.36,depthWrite:false});
+let ghost=null;
+function previewMove(move){
+  if(ghost)ghost.visible=false;
+  if(!move||!selected||interactionLocked||mapOpen)return;
+  if(!ghost){
+    ghost=createPieceModel(selected.type,selected.side);
+    ghost.traverse(o=>{if(o.isMesh){o.material=ghostInk;o.castShadow=false}});
+    ghost.scale.setScalar(.85);ghost.rotation.y=selected.group.rotation.y;
+    effectGroup.add(ghost);
+  }
+  ghost.visible=true;ghost.position.copy(worldPos(move.coord));
+  ghost.position.y+=move.capture ? .96 : .11;
+}
+canvas.addEventListener('pointermove',e=>{
+  if(!selected||e.buttons||mapOpen||interactionLocked)return previewMove(null);
+  pointerCoords(e);raycaster.setFromCamera(pointer,camera);
+  const target=raycaster.intersectObjects(pickables,false).find(h=>h.object.visible&&
+    (h.object.userData.move||h.object.userData.piece?.group.visible))?.object.userData;
+  previewMove(target?.move||highlights.find(h=>h.move.capture&&h.move.capture===target?.piece)?.move);
+});
+canvas.addEventListener('pointerleave',()=>previewMove(null));
+function recent(c){
+  const last=logbook.at(-1);
+  return last&&(coordKey(c)===coordKey(last.from)||coordKey(c)===coordKey(last.to));
+}
+function intelligence(){
+  const alert=ui('peril'),signals=[];
+  for(const side of ['white','black']){
+    const royals=court(side),king=royals.find(p=>p.emperor),heir=royals.find(p=>!p.emperor);
+    if(king&&heir&&attacked(king.coord,side))signals.push(royalName(king)+' at risk with heir '+royalName(heir));
+  }
+  alert.hidden=!signals.length||gameOver;alert.textContent=signals.join(' · ');
+  ui('lineage').classList.toggle('danger',!alert.hidden);
+  ui('lineage').title=alert.hidden?'Royal households and honours':alert.textContent;
+  if(ui('tactics').hidden)return;
+  const total=side=>pieces.reduce((v,p)=>v+(p.alive&&p.side===side?prices[p.type]:0),0);
+  const w=total('white'),b=total('black');
+  const balance=ui('balance');balance.replaceChildren();
+  ink(balance,'strong',w===b?'Level on material':(w>b?'Ivory':'Obsidian')+' +'+Math.abs(w-b));
+  const bar=ink(balance,'div','','strength');
+  ink(bar,'div','').style.width=(100*w/(w+b||1))+'%';
+  ink(balance,'span','Ivory '+w+'  /  Obsidian '+b);
+  const danger=ui('endangered');danger.replaceChildren();
+  for(const message of signals)ink(danger,'strong',message);
+  const exposed=pieces.filter(p=>p.alive&&p.side===turn&&attacked(p.coord,turn))
+    .sort((a,b)=>prices[b.type]-prices[a.type]);
+  ink(danger,'p',sideNames[turn]+' under attack · '+exposed.length);
+  for(const p of exposed){
+    const button=ink(danger,'button',title(p)+' · '+describe(p.coord));
+    button.onclick=()=>{if(!interactionLocked&&!gameOver&&!computerTurn())selectPiece(p)};
+  }
+}
 function overlay(){
   for(const o of overlays.children)if(o.isLine)o.geometry.dispose();
   overlays.clear();
   if(interactionLocked)return;
+  const last=logbook.at(-1);
+  if(last)for(const c of [last.from,last.to]){
+    if(solo&&c.z!==activeLevel)continue;
+    const ring=new THREE.Mesh(recentRing,recentInk);
+    ring.position.copy(worldPos(c));ring.position.y+=.045;ring.rotation.x=-Math.PI/2;
+    overlays.add(ring);
+  }
   if(ui('threats').checked)for(let x=0;x<8;x++)for(let y=0;y<8;y++){
     const c={x,y,z:activeLevel};
     if(!attacked(c,turn))continue;
@@ -2020,6 +2310,7 @@ function drawAtlas(){
   ui('opacity-label').textContent='Level '+(activeLevel+1)+' opacity · '+opacity[activeLevel]+'%';
   ui('opacity').value=opacity[activeLevel];
   overlay();
+  if(!interactionLocked)intelligence();
   if(ui('tactics').hidden||interactionLocked)return;
   const atlas=ui('atlas');atlas.replaceChildren();
   const targets=new Set(highlights.map(h=>coordKey(h.move.coord)));
@@ -2030,6 +2321,7 @@ function drawAtlas(){
     for(let y=7;y>=0;y--)for(let x=0;x<8;x++){
       const c={x,y,z},key=coordKey(c),p=occupancy.get(key),cell=document.createElement('i');
       cell.className=[p?.side,p?.emperor?'crowned':'',targets.has(key)?'move':'',ui('threats').checked&&attacked(c,turn)?'danger':''].join(' ');
+      if(recent(c))cell.className+=' recent';
       grid.append(cell);
     }
     b.append(grid);bind(b,()=>level(z));atlas.append(b);
@@ -2117,7 +2409,9 @@ let currentMusic='',transition=null;
 function music(name,duration=4000){
   if(!window.Audio||name===currentMusic)return;
   currentMusic=name;
-  transition={from:{...levels},start:performance.now(),duration};
+  // Start the theme audibly, even before the first animation frame.
+  if(name==='title')levels.title=1;
+  else transition={from:{...levels},start:performance.now(),duration};
   play(name);
 }
 function fadeMusic(now){
@@ -2138,7 +2432,7 @@ function mix(){
   for(const [name,clip] of sounds){
     const background=Object.hasOwn(levels,name);
     const channel=calls[name]?'voice':background||name==='triumph'?'music':'effects';
-    const duck=background&&((spoken&&Number(ui('voice').value))||sounds.get('triumph')?.paused===false);
+    const duck=background&&(((spoken||heraldVoice)&&Number(ui('voice').value))||sounds.get('triumph')?.paused===false);
     const gain=background?levels[name]*(duck?.18:1):name==='triumph'?.86:name==='cheer'?.52:1;
     clip.volume=Math.min(1,Number(ui(channel).value)/100*gain);
   }
@@ -2149,9 +2443,15 @@ function play(name){
   if(!sounds.has(name)){
     const clip=new Audio('./audio/'+name+'.mp3');
     clip.loop=name==='score'||name==='siege';
+    if(Object.hasOwn(levels,name)){
+      clip.onplaying=()=>{if(currentMusic===name)updateIntroButton()};
+      clip.onpause=()=>{if(currentMusic===name)updateIntroButton()};
+      clip.ontimeupdate=()=>{if(currentMusic===name&&matchDialog.open)updateIntroButton()};
+    }
     if(name==='title'){
       // The supplied recording ends with a spoken production tag.
       clip.ontimeupdate=()=>{
+        if(currentMusic==='title')updateIntroButton();
         if(currentMusic==='title'&&clip.currentTime>=292.5)music('score');
         // A background tab can suspend animation frames during the fade.
         if(clip.currentTime>=296.5&&!clip.paused)clip.pause();
@@ -2174,19 +2474,58 @@ function play(name){
     clearTimeout(captionTimer);captionTimer=setTimeout(()=>label.hidden=true,4700);
   }
   mix();
-  clip.play().catch(error=>{
+  clip.play().catch(()=>{
     if(spoken===clip)spoken=null;
-    if(name===currentMusic&&error.name==='NotAllowedError'){
-      musicBlocked=true;
-      updateIntroButton();
-    }
+    if(name===currentMusic)updateIntroButton();
     mix();
   });
   if(name==='triumph')mix();
 }
+let heraldVoice=null;
+function announce(text){
+  if(skipScene)return;
+  const synth=window.speechSynthesis;
+  const voice=synth?.getVoices().find(v=>v.localService&&/^en[-_]/i.test(v.lang));
+  if(voice&&Number(ui('voice').value)){
+    const line=new SpeechSynthesisUtterance(text);
+    line.voice=voice;line.rate=.91;line.pitch=.85;line.volume=Number(ui('voice').value)/100;
+    line.onend=line.onerror=()=>{if(heraldVoice===line){heraldVoice=null;mix()}};
+    heraldVoice=line;mix();synth.speak(line);
+  }else play('crown');
+  const label=ui('proclamation');
+  label.textContent='“'+text+'”';label.hidden=!ui('subtitles').checked;
+  clearTimeout(captionTimer);captionTimer=setTimeout(()=>label.hidden=true,5100);
+}
 function silenceScene(){
+  if(heraldVoice){window.speechSynthesis.cancel();heraldVoice=null}
   for(const [name,clip] of sounds)if(!Object.hasOwn(levels,name))clip.pause();
   spoken=null;ui('proclamation').hidden=true;mix();
+}
+const speeds=[.5,1,2,4,0];
+const tempo=()=>speeds[Number(ui('tempo').value??1)]??1;
+function theatreControls(){
+  const dial=ui('tempo'),follow=ui('follow');
+  try{
+    dial.value=localStorage.getItem('imperium.tempo')??'1';
+    follow.checked=localStorage.getItem('imperium.follow')!=='off';
+  }catch{}
+  dial.oninput=follow.onchange=()=>{
+    ui('tempo-label').textContent=tempo()?tempo()+'×':'Instant';
+    try{
+      localStorage.setItem('imperium.tempo',dial.value);
+      localStorage.setItem('imperium.follow',follow.checked?'on':'off');
+    }catch{}
+  };
+  dial.oninput();
+}
+async function trackMove(from,to){
+  const a=worldPos(from),b=worldPos(to),aim=a.clone().lerp(b,.5);
+  const start=camera.position.clone(),focus=controls.target.clone();
+  const radius=Math.max(5,a.distanceTo(b)*1.6+3)/Math.min(1,camera.aspect);
+  const end=start.clone().sub(focus).normalize().multiplyScalar(radius).add(aim);
+  await tween(720,t=>{
+    controls.target.lerpVectors(focus,aim,t);camera.position.lerpVectors(start,end,t);camera.lookAt(controls.target);
+  });
 }
 function soundControls(){
   let prefs={};
@@ -2196,6 +2535,7 @@ function soundControls(){
     if(prefs?.[key]!=null)el[attr]=prefs[key];
     el.oninput=()=>{
       mix();
+      if(key==='music')updateIntroButton();
       try{localStorage.setItem('imperium.audio',JSON.stringify(Object.fromEntries(channels.map(k=>[k,k==='subtitles'?ui(k).checked:ui(k).value]))))}catch{}
     };
   }
@@ -2236,7 +2576,7 @@ function equip(g,type,side){
   }
 }
 
-async function ceremony(royal,winningSide=null,surrender=false){
+async function ceremony(royal,winningSide=null,surrender=false,fallen=null){
   const finale=!!winningSide;
   if(skipScene){
     if(!activeRenderer()&&!surrender)play(finale?'mate':'crown');
@@ -2245,7 +2585,7 @@ async function ceremony(royal,winningSide=null,surrender=false){
   const origin=worldPos(royal.coord),eye=camera.position.clone(),focus=controls.target.clone();
   const panel=ui('pageant');
   ui('edict').textContent=surrender?'The heir surrenders':finale?'Checkmate':'Imperial succession';
-  ui('honour').textContent=surrender?'Vassal king at '+describe(royal.coord):finale?sideNames[winningSide]+' victorious':'Long live the Emperor';
+  ui('honour').textContent=surrender?title(royal)+' · '+describe(royal.coord):finale?sideNames[winningSide]+' victorious':'Long live '+title(royal);
   viewport.classList.toggle('ceremony',true);panel.hidden=false;
   const saved=pieces.filter(p=>p.group.visible);
   const planes=boardGroup.children.filter(g=>g.visible);
@@ -2258,7 +2598,7 @@ async function ceremony(royal,winningSide=null,surrender=false){
   const fabric=winner==='white'?blueSilk:redSilk;
   const dais=put(stage,new THREE.CylinderGeometry(1.7,1.86,.19,32),mats.obsidian,0,-.11,0);
   put(stage,new THREE.TorusGeometry(1.69,.035,6,48),mats.gold,0,0,0).rotation.x=Math.PI/2;
-  const ruler=createPieceModel('king',royal.side);limbs(ruler);stage.add(ruler);
+  const ruler=createPieceModel('king',royal.side);limbs(ruler);standard(ruler,royal.house,royal.side);stage.add(ruler);
   const guards=[];
   for(const sign of [-1,1]){
     const guard=createPieceModel('knight',winner);limbs(guard);
@@ -2281,7 +2621,7 @@ async function ceremony(royal,winningSide=null,surrender=false){
   const dummy=new THREE.Object3D();stage.add(sparks);sparks.frustumCulled=false;
   const lamp=new THREE.PointLight(0xffcb70,8,7);lamp.position.set(.5,2.6,1.1);stage.add(lamp);
   if(surrender)play('steel');
-  else{play('triumph');play(finale?'mate':'crown')}
+  else{play('triumph');if(fallen)announce(title(fallen)+' has fallen! '+title(royal)+' takes the throne.');else play('mate')}
   let cheered=false;
   await tween(surrender?2900:finale?7200:5550,t=>{
     const a=Math.min(1,t*2.35),b=Math.max(0,Math.min(1,(t-.36)*3));
@@ -2314,17 +2654,71 @@ async function ceremony(royal,winningSide=null,surrender=false){
   camera.position.copy(eye);controls.target.copy(focus);camera.lookAt(focus);
   panel.hidden=true;viewport.classList.toggle('ceremony',false);
 }
-let opening=true,musicBlocked=false;
+async function procession(side){
+  const eye=camera.position.clone(),focus=controls.target.clone();
+  const saved=pieces.filter(p=>p.alive).map(p=>({p,g:p.group,position:p.group.position.clone(),
+    rotation:p.group.rotation.clone(),visible:p.group.visible,scale:p.group.scale.clone()}));
+  const victors=saved.filter(o=>o.p.side===side).sort((a,b)=>Number(b.p.type==='king')-Number(a.p.type==='king'));
+  const vanquished=saved.filter(o=>o.p.side!==side);
+  const files=Math.max(2,Math.ceil(Math.sqrt(victors.length)));
+  const rows=Math.ceil(victors.length/files);
+  const depth=Math.max(rows+3,Math.min(14,Math.ceil(vanquished.length/2)+1));
+  const width=files+2+2*Math.ceil(vanquished.length/(2*depth));
+  const stage=new THREE.Group();
+  function slab(w,d,mat,y){
+    const floor=mesh(new THREE.BoxGeometry(w,.08,d),mat,y);stage.add(floor);
+  }
+  slab(width,depth+5,mats.wood,-.14);slab(files+.4,depth+5,mats.gold,-.09);
+  slab(files+.23,depth+5,side==='white'?blueSilk:redSilk,-.045);
+  effectGroup.add(stage);boardGroup.visible=false;
+  ui('pageant').hidden=false;viewport.classList.toggle('ceremony',true);
+  ui('edict').textContent='The triumph';ui('honour').textContent=sideNames[side]+' return in glory';
+  const distance=Math.max(8,depth*1.6,width*1.63/camera.aspect);
+  saved.forEach(({g})=>{g.visible=true;g.rotation.set(0,0,0);fade(g,100)});
+  play('triumph');
+  try{
+    await tween(8100,t=>{
+      camera.position.set(distance*(.22-.38*t),distance*(.62+.19*t),distance*(1-.18*t));
+      camera.lookAt(0,.35,0);
+      victors.forEach(({g},i)=>{
+        const advance=Math.min(1,t*1.32);
+        const phase=advance*8*Math.PI+(i%2)*Math.PI;
+        g.position.set(i%files-(files-1)/2,.05+.08*Math.abs(Math.sin(phase)),(rows-1)/2-Math.floor(i/files)-2.4+4*advance);
+        stride(g,phase,1-advance**8);
+        if(advance===1)g.userData.gait.arms[1].rotation.x=-2.6*Math.min(1,(t-.75)*9);
+      });
+      vanquished.forEach(({g},i)=>{
+        const sign=i%2?1:-1,row=Math.floor(i/2)%depth;
+        const bow=THREE.MathUtils.smoothstep(t,.12+.25*row/depth,.43+.25*row/depth);
+        g.position.set(sign*(files/2+1+Math.floor(i/(depth*2))),.05+.1*bow,row-(depth-1)/2);
+        g.rotation.set(1.02*bow,-sign*Math.PI/2,0,'YXZ');g.scale.y=1-.28*bow;
+      });
+    },linear);
+  }finally{
+    for(const {g,position,rotation,visible,scale} of saved){
+      stride(g,0,0);g.position.copy(position);g.rotation.copy(rotation);g.scale.copy(scale);g.visible=visible;
+    }
+    effectGroup.remove(stage);stage.children.forEach(o=>o.geometry.dispose());
+    boardGroup.visible=true;camera.position.copy(eye);camera.lookAt(focus);
+    ui('pageant').hidden=true;viewport.classList.toggle('ceremony',false);
+  }
+}
+let opening=true;
+function musicPlaying(){
+  const clip=sounds.get(currentMusic);
+  return clip&&!clip.paused&&clip.currentTime>0&&clip.volume>0;
+}
 function updateIntroButton(){
-  const button=ui('begin');
-  button.hidden=!opening&&!musicBlocked;
-  button.textContent=musicBlocked?'Play music':'Skip intro';
+  const button=ui('intro-music');
+  const muted=Number(ui('music').value)===0;
+  const playing=musicPlaying();
+  ui('begin').hidden=!opening;
+  ui('intro-controls').hidden=!opening&&!!playing;
+  const label=muted?'Unmute music':playing?'Sound settings':'Play music';
+  if(button.textContent!==label)button.textContent=label;
 }
 function retryMusic(){
-  if(!musicBlocked)return;
-  musicBlocked=false;
-  updateIntroButton();
-  play(currentMusic);
+  if(currentMusic&&Number(ui('music').value)>0&&!musicPlaying())play(currentMusic);
 }
 function revealSetup(){
   if(!opening)return;
@@ -2334,16 +2728,26 @@ function revealSetup(){
   ui('setup').hidden=false;
   (ui('resume').hidden?ui('boards'):ui('resume')).focus({preventScroll:true});
 }
-ui('begin').onclick=()=>musicBlocked?retryMusic():revealSetup();
-window.addEventListener('click',retryMusic);
+ui('begin').onclick=revealSetup;
+ui('intro-music').onclick=()=>{
+  if(musicPlaying())return ui('mixer').showModal();
+  if(!Number(ui('music').value)){
+    ui('music').value=ui('music').defaultValue||28;
+    ui('music').oninput();
+  }
+  play(currentMusic);
+};
+window.addEventListener('click',e=>{if(e.target!==ui('intro-music'))retryMusic()});
 soundControls();
+theatreControls();
 buildBoard();
 syncView();
 setupLayout(boardCount,setCount);
 ui('opponent').value='local';
 ui('army').value='white';
 menu();
-music('title',350);
+music('title');
+updateIntroButton();
 setTimeout(revealSetup,10000);
 drawMap();
 resize();

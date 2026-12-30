@@ -16,9 +16,17 @@ Play with another person on the same device or face the computer as either army.
 
 ## Saving a game
 
-The browser keeps one autosave after each completed turn. Use **Save & exit** to return to the opening screen, then **Resume** to continue. The save includes board and set counts, the army, opponent, turn, royal succession, castling rights and any en passant opportunity. Older saves reopen on eight boards. Choosing Menu, Save or Save & exit during an animation finishes the move first.
+The browser keeps one autosave after each completed turn. Starting a new match replaces it immediately. Use **Save & exit** to return to the opening screen, then **Resume** to continue. The save includes board and set counts, the army, opponent, turn, royal succession, castling rights and any en passant opportunity. Older saves reopen on eight boards. Choosing Menu, Save or Save & exit during an animation finishes the move first.
 
 Use **Menu → Download save** to keep more games or move a match to another browser. Use **Load save file** to open a downloaded JSON file. Local storage can be unavailable or cleared, particularly for private browsing and local files. Keep a downloaded copy of important games.
+
+## Bloodlines & Crowns
+
+Open **Court** to inspect both family trees, the reigning monarchs and the current line of succession. The trees tell the story of two fictional dynasties. A king keeps his name, colours and standard as he moves. His place in the succession depends on his position. A red Court button warns that an Emperor is under attack and his heir could be lost with him.
+
+The court manuscript follows every recorded capture, including surrendered heirs. Soldiers are identified by their starting square and level. The greatest executioner has taken the most pieces. The most valuable piece earns the material value of its captures, the increase in value from promotion and 18 points for delivering mate. Reigns count individual turns on the throne. Tied honours are shared.
+
+After checkmate the victors parade past the kneeling defeated army. The manuscript opens automatically at the end of a game. **Replay battle** returns to the manuscript afterwards. **Rematch** starts again with the same layout, opponent, colours and undo setting. Download a save before replacing a battle you want to keep. **Return to court** opens match setup.
 
 ## History and replay
 
@@ -27,6 +35,10 @@ Open **History & stats** to compare the armies and review each move with its boa
 Leave **Allow undo** checked during setup to take back a move from the history panel. Against the computer this also takes back its reply. Undo removes those moves from the record and updates the autosave. New saves include the history. For older saves the record begins when you resume.
 
 ## Battlefield
+
+The strength bar compares remaining material. Pawns count 1, knights 3, bishops 4, rooks 5, queens 10 and royals 18. Select a threatened soldier in the list to see its moves. Blue rings mark the previous move across levels. Hover over a destination to preview the piece. **Follow computer moves** tracks the action during computer turns and replays, then restores your view.
+
+Use the **Animation speed** slider for half speed, normal, 2×, 4× or Instant. The browser remembers the speed and tracking preferences.
 
 Open **Battlefield** to see each level. The panel steps aside during animations and reopens afterwards. Ivory and coral squares show the two armies, gold marks emperors and green marks destinations. Select a miniature to focus its level. Enemy threats appear in red across the overview and on the active board. Move paths connect the selected piece to its destinations. Browse with the bracket keys to isolate a path.
 
@@ -93,6 +105,6 @@ The opening theme crossfades into the orchestral score over four seconds when yo
 
 Each piece has two randomly chosen attack sequences. Watch for the pawn's spinning sword, the rook's barrage and the bishop's circle of lightning. As casualties mount, the marshals slow down and eventually need a breather before they can carry the stretcher away.
 
-Imperial succession brings a coronation. Checkmate ends with the fallen ruler surrendering the crown. Space or **Skip animation** returns to the board without changing the outcome.
+Watch for a desperate escape, a victory salute, a dislodged imperial crown or a dispute between stretcher bearers. Imperial succession brings a coronation. A local English speech voice can announce the rulers by name. When unavailable, the recorded herald accompanies the named caption. Space or **Skip animation** finishes the current move without changing the outcome.
 
 Open **Sound settings** on the opening screen or **Sound** during play. Adjust the orchestra, battlefield effects and royal herald independently. Set a slider to zero to mute that channel. Herald captions have their own switch. This browser remembers your preferences across matches.

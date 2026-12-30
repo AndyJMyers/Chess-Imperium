@@ -177,9 +177,11 @@ dialog small { color: #78827b; }
 .opening .court {height:100%;display:grid;place-items:center;background:none}
 .opening .banner {width:min(94vw,198dvh,1800px);animation:dissolve 10s ease-in-out both}
 .opening .banner img {height:auto;max-height:none;mask-image:none;object-position:center}
-#begin:not([hidden]) {display:block;margin:8px auto;padding:10px 24px;font:16px Georgia;color:#ffe1a5;border:1px solid #957037;background:#081727;border-radius:6px;cursor:pointer}
-.opening #begin:not([hidden]) {position:absolute;bottom:4%;margin:0;justify-self:center}
-#begin:hover {border-color:#ffe1a5}
+#intro-controls:not([hidden]) {display:flex;justify-content:center;align-items:center;gap:12px;padding:8px}
+.opening #intro-controls {position:absolute;bottom:3%;left:0;right:0}
+#intro-controls button {padding:10px clamp(10px,2vw,24px);font:16px Georgia;color:#ffe1a5;border:1px solid #957037;background:#081727;border-radius:6px;cursor:pointer}
+#intro-controls #intro-music {background:#edcc88;color:#251b0c}
+#intro-controls button:hover {border-color:#fff1cd}
 @keyframes dissolve {0%,100%{opacity:0}6%,93%{opacity:1}}
 .opening .banner:before {background:linear-gradient(110deg,transparent 42%,#ffe4a750 50%,transparent 58%);animation:glint 3.4s ease-in-out}
 #match-dialog:not(.opening) .court {animation:reveal .55s ease-out}
@@ -317,4 +319,61 @@ dialog small { color: #78827b; }
   footer button,#history,#stop-replay,#viewport #skip {font-size:11px;padding:7px 4px}
   #chronicle button {font-size:12px;padding:7px}
   #chronicle h2 {font-size:19px}
+}
+
+/* Bloodlines & Crowns */
+.edition {color:#efcc81;font:small-caps 18px Georgia;letter-spacing:.13em;margin-bottom:8px}
+#lineage.danger,#peril,#endangered strong {color:#ff997d;border-color:#ee785c}
+#peril {font-size:12px;line-height:1.4;margin-top:5px}
+#balance {color:#ead3a0}
+.strength {background:#9e4d43;margin:6px 0;height:6px;border-radius:4px;overflow:hidden}
+.strength div {background:#f9e7bd;height:100%}
+#endangered {margin:8px 0;max-height:120px;overflow:auto}
+#endangered strong {display:block}
+#endangered p {margin:3px 0}
+#endangered button {font-size:12px;margin:2px 3px 2px 0;padding:5px}
+#squares .recent,#atlas i.recent {outline:2px solid #61d5ff;outline-offset:-3px}
+#atlas i.recent {outline-offset:-1px}
+#squares button[data-preview]:hover::before {content:attr(data-preview);position:absolute;inset:0;color:#bdffef;text-shadow:0 2px 3px #013844;opacity:.8;background:#115348bd;display:grid;place-items:center}
+#manuscript {width:min(840px,96vw);max-height:94dvh;padding:0;background:#111e29;border:1px solid #cfa568;color:#eaca86}
+#manuscript[open] {display:flex;flex-direction:column}
+#manuscript header,#manuscript nav {display:flex;gap:8px;align-items:center;justify-content:space-between;padding:12px 18px;flex-wrap:wrap}
+#manuscript header span {font:small-caps 18px Georgia;letter-spacing:.1em}
+#manuscript button {cursor:pointer;background:#172b3b;border:1px solid #ae8b53;color:#ffe7bb;border-radius:5px;padding:8px 14px}
+#manuscript button:hover {border-color:#ffe8b4;background:#284156}
+#manuscript #rematch {color:#231d15;background:#ebc57b}
+#manuscript button:disabled {opacity:.45}
+#parchment {overflow:auto;overscroll-behavior:contain;color:#38251a;padding:20px clamp(16px,4vw,48px) 28px;background:radial-gradient(ellipse at center,#fff4d8,#f2d9a5 78%,#e0bd7d);box-shadow:inset 0 0 0 5px #debb7c,inset 0 0 0 6px #a6763f;font:15px/1.35 Georgia,serif}
+#parchment h2 {font:small-caps clamp(25px,4vw,38px) Georgia;letter-spacing:.04em;margin:0;color:#741f1d;text-align:center}
+#inscription {text-align:center;margin:5px 0 16px;font-style:italic}
+#honours,#dynasties,#casualties {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
+#honours {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center;padding:12px 0;border-block:3px double #a77a3b}
+#parchment small,#parchment h4 {display:block;text-transform:uppercase;letter-spacing:.09em;color:#77421e;font: bold 11px/1.4 Georgia}
+#parchment strong {display:block}
+#parchment h3 {margin:18px 0 5px;color:#71251b;font:small-caps 21px Georgia;border-bottom:1px solid #ab783e}
+#parchment h4 {margin:16px 0 6px}
+#honours span,.claim div span,.loss span {display:block;font:12px/1.4 system-ui;color:#5d4029}
+.claim,.loss {border-bottom:1px solid #a87a3d50;padding:6px 0}
+.claim {display:flex;gap:10px;align-items:center}
+.seal {display:grid;place-items:center;color:#fff4bb;width:30px;height:34px;clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%);font:18px Georgia;padding-bottom:5px;flex:none}
+.branch {margin:3px 0 0 6px;padding-left:9px;border-left:1px solid #ad7940}
+.branch>span:before {content:'─ ';color:#ad7940}
+.fallen {color:#882523;font-style:italic}
+@media(max-width:980px){
+  .brand .eyebrow,.brand .crest {display:none}
+  .brand h1 {font-size:17px}
+  .actions button,.actions #mode {padding:6px 5px}
+}
+@media(max-width:700px){
+  .actions {grid-template-columns:1fr 1fr 1.65fr 1fr 1fr}
+  #manuscript header,#manuscript nav {padding:8px;gap:5px}
+  #manuscript header span {font-size:14px;letter-spacing:0}
+  #manuscript button {font-size:12px;padding:7px}
+  #dynasties,#casualties,#honours {grid-template-columns:1fr}
+  #honours div {padding-block:3px}
+  .actions button,.actions #mode {font-size:11px;padding:6px 2px}
+}
+@media(max-height:550px) and (max-width:620px){
+  .turn-card {display:none}
+  .actions {width:100%;justify-content:space-around}
 }
