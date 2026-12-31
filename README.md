@@ -6,9 +6,32 @@
 
 ## Run
 
-Double-click `index.html` in a browser. Keep the `audio/` folder, `engine.js`, `software-renderer.js`, `app.js`, `styles.css` and `chess-imperium.png` beside it. The game runs offline. Choose a formation, an opponent and your army, then select **Enter the Imperium**. Ivory moves first.
+Double-click `index.html` in a browser. Keep the whole game folder together, including `audio/`, the JavaScript and CSS files, `dominion.png` and `chess-imperium.png`. The game runs offline.
 
-The title theme starts with the banner and continues into setup after ten seconds. **Skip intro** goes straight to setup. If your browser blocks autoplay, select **Play music** or interact with the options to start the theme.
+The title theme starts with the banner and continues into the War Room after ten seconds. **Skip intro** takes you straight there. If your browser blocks autoplay, select **Play music**.
+
+## The Road to Dominion
+
+Visit the **Royal Armoury** to name your monarch and house, choose a title and design your coat of arms. You can also take the field immediately as King Alaric of House Ashford. Your royal title is separate from the military rank you earn.
+
+Choose **Campaign** or select a numbered castle. Fight as Ivory against ten increasingly difficult opponents. Winning a territory for the first time earns 100 XP and opens the next encounter. Conquered lands fly your colours. Select an earlier castle to fight again. A loss or draw leaves your previous victories intact.
+
+| Chapter | Boards | Sets | Opponent |
+|---|---:|---:|---|
+| The Village Tournament | 1 | 1 | Squire |
+| The Border Rebellion | 2 | 1 | Squire |
+| The Twin Kingdoms | 2 | 2 | Knight |
+| The Siege of Blackwater | 3 | 2 | Knight |
+| The War of Three Crowns | 3 | 3 | Knight |
+| The Northern Crusade | 4 | 2 | General |
+| The Five Realms | 5 | 3 | General |
+| The Emperor’s Gambit | 6 | 3 | General |
+| The Seven Kingdoms | 7 | 7 | Emperor |
+| The Imperial Conquest | 8 | 8 | Emperor |
+
+Rise from Squire through Knight, Baron, Earl, Duke and King to Emperor. Earn medals and unlock banners, crowns and armour. All equipment is cosmetic. **Hall of Records** lists results and casualties. **The Imperial Academy** offers four short interactive lessons. **Settings** controls sound, camera tracking, shadows, animation speed and the jester.
+
+For a custom match, choose **Skirmish**. Set the boards, piece sets, opponent and army, then select **Enter the Imperium**. Ivory moves first.
 
 ## Opponents
 
@@ -16,9 +39,9 @@ Play with another person on the same device or face the computer as either army.
 
 ## Saving a game
 
-The browser keeps one autosave after each completed turn. Starting a new match replaces it immediately. Use **Save & exit** to return to the opening screen, then **Resume** to continue. The save includes board and set counts, the army, opponent, turn, royal succession, castling rights and any en passant opportunity. Older saves reopen on eight boards. Choosing Menu, Save or Save & exit during an animation finishes the move first.
+Each campaign encounter and the skirmish have separate autosaves. Use **Save & exit**, then select the same castle or **Skirmish** to resume. Starting a new skirmish replaces its save immediately. Campaign undo is available until the result is recorded. Choosing Menu, Save or Save & exit during an animation finishes the move first.
 
-Use **Menu → Download save** to keep more games or move a match to another browser. Use **Load save file** to open a downloaded JSON file. Local storage can be unavailable or cleared, particularly for private browsing and local files. Keep a downloaded copy of important games.
+Use **Download encounter** at a castle or **Download save** in Skirmish to keep the current match. Open a downloaded JSON file with **Skirmish → Load save file**. Campaign saves require the corresponding territory to be unlocked. Your dynasty, medals, conquests and records belong to the current browser profile. Clearing browser data can remove them. A downloaded match contains only that battle.
 
 ## Bloodlines & Crowns
 
@@ -26,7 +49,7 @@ Open **Court** to inspect both family trees, the reigning monarchs and the curre
 
 The court manuscript follows every recorded capture, including surrendered heirs. Soldiers are identified by their starting square and level. The greatest executioner has taken the most pieces. The most valuable piece earns the material value of its captures, the increase in value from promotion and 18 points for delivering mate. Reigns count individual turns on the throne. Tied honours are shared.
 
-After checkmate the victors parade past the kneeling defeated army. The manuscript opens automatically at the end of a game. **Replay battle** returns to the manuscript afterwards. **Rematch** starts again with the same layout, opponent, colours and undo setting. Download a save before replacing a battle you want to keep. **Return to court** opens match setup.
+After checkmate the victors parade past the kneeling defeated army. The manuscript opens automatically at the end of a game. **Replay battle** returns to the manuscript afterwards. **Rematch** starts again with the same layout, opponent and colours. Download a save before replacing a battle you want to keep. **Campaign map** takes you to the next challenge.
 
 ## History and replay
 
@@ -100,6 +123,8 @@ The marshals collect the fallen piece on its level. Press Space during a move or
 - W/A/S/D orbit the camera, Shift + arrows pan, + and − zoom, and Home restores the opening view.
 
 ## Spectacle and sound
+
+Leave the 3D board idle for a few seconds and Pretty Polly may fly in to inspect a rook. **Battlefield → Pretty Polly!** invites him back. His advice appears as text and uses a local English speech voice when available. In Map view or with reduced motion, he gives his verdict without flying in. Disable **Polly, court jester and idle antics** in War Room settings for a quieter court.
 
 The opening theme crossfades into the orchestral score over four seconds when you start or resume a match, or as the theme ends. A more urgent orchestral passage accompanies captures, check and the closing stages of battle.
 

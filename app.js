@@ -222,9 +222,10 @@ const houses={
 };
 const liveries=['#195b96','#af3829','#007563','#754589','#b06012','#334065','#9a3262','#386424'];
 const emblems=['✠','◆','✦','☾','♜','⚔','⚜','✶'];
-const royalName=p=>houses[p.side][p.house]||'';
+const royalName=p=>stage&&p.house===0?(p.side==='white'?dominion.profile.name:stage.foe.replace(/^(Dame|King|Lady|Marshal|Prince|Regent|Emperor) /,'')):houses[p.side][p.house]||'';
+const heraldry=(side,house)=>stage&&house===0?(side==='white'?dominion.arms():stage):{colour:liveries[house],mark:emblems[house]};
 function standard(group,house,side){
-  const cloth=new THREE.MeshStandardMaterial({color:liveries[house]});
+  const cloth=new THREE.MeshStandardMaterial({color:heraldry(side,house).colour});
   const trim=side==='white'?mats.ivory:mats.gold;
   function place(shape,mat,x,y,z){
     const part=mesh(shape,mat);part.position.set(x,y,z);group.add(part);return part;
@@ -235,9 +236,11 @@ function standard(group,house,side){
     place(new THREE.BoxGeometry(.18,.034,.01),trim,-.16,.94,z).rotation.z=house*Math.PI/4;
     if(house<4)place(new THREE.BoxGeometry(.034,.18,.01),trim,-.16,.94,z).rotation.z=house*Math.PI/4;
   }
-  for(let i=0;i<house+3;i++){
-    const angle=i*2*Math.PI/(house+3);
-    place(new THREE.ConeGeometry(.041,.1+.03*(house%3),5),cloth,.175*Math.cos(angle),.98,.175*Math.sin(angle));
+  const helm=stage&&side==='white'?dominion.profile.helm:0;
+  const points=house+3+helm*2;
+  for(let i=0;i<points;i++){
+    const angle=i*2*Math.PI/points;
+    place(new THREE.ConeGeometry(.041,.1+.03*(house%3)+helm*.057,5),helm===2?mats.gold:cloth,.175*Math.cos(angle),.98,.175*Math.sin(angle));
   }
 }
 // Saved positions preserve roster order, including after a pawn changes rank.
@@ -315,6 +318,10 @@ function court(side){
     .sort(byPrecedence);
 }
 function title(p){
+  if(stage&&p.type==='king'&&p.house===0){
+    const name=p.side==='white'?dominion.profile.title+' '+royalName(p):stage.foe;
+    return p.emperor&&!/^Emper(or|ess) /.test(name)?name+' (Emperor)':name;
+  }
   return p.type==='king'?((p.emperor?'Emperor ':empire?'Vassal king ':'King ')+royalName(p)):pieceNames[p.type];
 }
 function crown(p){
@@ -506,6 +513,7 @@ function clearHighlights() {
 }
 
 function selectPiece(piece) {
+  clearFolly();
   clearHighlights();
   selected=piece;
   cursor={...piece.coord};
@@ -699,6 +707,16 @@ async function duel(actor,victim,spot){
     const origin=rider.position.clone();
     const line=spot.clone().add(new THREE.Vector3(-1.92,0,.24));
     const lance=add(rider,null,null,-.23,.56,0);
+    const jockey=add(rider,null,null,0,.81,-.19);
+    box(jockey,actor.side==='white'?blueSilk:redSilk,.22,.33,.2,0,.13,0);
+    add(jockey,new THREE.SphereGeometry(.14,10,8),silver,0,.4,0);
+    box(jockey,mats.obsidian,.19,.04,.05,0,.42,.12);
+    add(jockey,new THREE.ConeGeometry(.055,.25,6),ruby,0,.61,0);
+    for(const sign of [-1,1]){
+      box(jockey,mail,.095,.25,.11,.14*sign,-.06,.04).rotation.x=.4;
+      box(jockey,mats.wood,.095,.09,.19,.14*sign,-.18,.12);
+      box(jockey,silver,.07,.07,.28,.13*sign,.2,.11).rotation.x=.37;
+    }
     box(lance,mats.gold,.058,.058,1.52,0,0,.48);
     add(lance,new THREE.ConeGeometry(.095,.32,8),silver,0,0,1.39).rotation.x=Math.PI/2;
     box(lance,actor.side==='white'?blueSilk:redSilk,.03,.24,.31,0,-.12,1.02);
@@ -728,6 +746,21 @@ async function duel(actor,victim,spot){
     },linear);
     lance.visible=false;
     const end=rider.position.clone();
+    if(dominion.options.mischief&&quip<.32&&!skipScene){
+      jest('The horse has completed the charge. The knight is arriving separately.');
+      effectGroup.attach(jockey);
+      const saddle=jockey.position.clone();
+      await tween(1100,t=>{
+        jockey.position.set(saddle.x+.76*t,saddle.y-.65*t+.65*wave(t),saddle.z+.21*t);
+        jockey.rotation.z=-t*Math.PI*2.5;
+      },linear);
+      tone(65,.16,'triangle');
+      await tween(980,t=>{
+        jockey.position.set(saddle.x+.76*(1-t),saddle.y-.65*(1-t)+.38*wave(t),saddle.z+.21*(1-t));
+        jockey.rotation.z=-Math.PI*.5*(1-t);
+      });
+      rider.attach(jockey);jockey.rotation.set(0,0,0);
+    }
     if(alternate&&summoned){
       await tween(490,t=>{
         rider.rotation.y=Math.PI/2+Math.PI*t;
@@ -849,6 +882,14 @@ async function duel(actor,victim,spot){
       await charge(a,false);
       break;
     case 'bishop':{
+      if(dominion.options.mischief){
+        cue('Forgive me in advance…');
+        await tween(1170,t=>{
+          arms[1].rotation.x=-2.6*wave(t);
+          arms[1].rotation.z=-.9*wave(t)+.65*Math.sin(4*Math.PI*t);
+          a.rotation.x=.24*wave(t);
+        },linear);
+      }
       cue('The mitre of judgement');
       await tween(740,t=>a.rotation.x=-.43*t);
       await tween(290,t=>a.rotation.x=-.43+1.57*t,linear);
@@ -1129,6 +1170,7 @@ async function bearers(victim,spot){
   },linear);
   tone(330,.16,'triangle',.04);
   if(fatigue>.6){
+    if(dominion.options.mischief)jest('The marshals demand double pay and a lighter class of nobility.');
     await tween(1360,t=>{
       bed.position.y=.45-.15*wave(t);
       bed.rotation.z=.14*Math.sin(t*4*Math.PI);
@@ -1210,6 +1252,7 @@ async function executeMove(move) {
   if(!selected||interactionLocked) return;
   if(move.capture?.type==='king'&&court(move.capture.side).length===1)return;
   const before=snapshot();
+  clearFolly();
   const actor=selected,from=actor.coord;
   performanceChoice={alternate:Math.random()<.5,quip:Math.random()};
   const reopenTools=!ui('tactics').hidden;
@@ -1236,7 +1279,7 @@ async function executeMove(move) {
   if(failed){
     tweens.length=0;
     effectGroup.clear();effectGroup.add(marker);
-    launch(before);
+    launch(before,stage);
     toolsPanel(reopenTools);
     info.textContent='Animation interrupted · Previous position restored';
     if(computerTurn())menu();
@@ -1254,6 +1297,8 @@ async function executeMove(move) {
   applyOpacity();
   drawMap();
   info.textContent=gameOver?'Match concluded':'Use ‹ › or [ ] to browse pieces';
+  if(gameOver)recordResult();
+  else jestAfter(actor,move);
   save();
   if(action)action();
   else if(gameOver)openCourt();
@@ -1261,6 +1306,7 @@ async function executeMove(move) {
 }
 
 async function playMove(move){
+  clearFolly();
   const actor=selected;
   markLevel(move.coord.z);
   actor.group.visible=true;
@@ -1346,6 +1392,10 @@ async function playMove(move){
     });
   }
   if(gameOver&&check&&!skipScene)await procession(actor.side);
+  if(gameOver&&check&&stage?.i===9&&actor.side==='white'&&!skipScene){
+    const ruler=court('white').find(p=>p.emperor);
+    if(ruler)await ceremony(ruler,null,false,null,true);
+  }
   cursor={...actor.coord};
 }
 
@@ -1645,10 +1695,185 @@ function resize(){
 window.addEventListener('resize',resize);
 if(window.ResizeObserver)new ResizeObserver(resize).observe(viewport);
 
+// These actors are scenery only and never enter the chess occupancy map.
+let folly=null,nextFolly=0,jestUntil=0;
+function jest(words){
+  if(!dominion.options.mischief||tempo()===0)return;
+  const label=ui('jester');
+  label.textContent='♢  '+words;label.hidden=false;
+  jestUntil=performance.now()+3600;
+}
+function jestAfter(actor,move){
+  if(skipScene||checkNotice)return;
+  if(move.heir)return jest('Two crowns for the price of one. The treasurer will be delighted.');
+  if(move.capture&&attacked(actor.coord,actor.side)&&prices[actor.type]>prices[move.capture.type]+3)
+    return jest('An inspired exchange, if one happens to support the other side.');
+  if(move.castle)return jest('His Majesty has moved house. Kindly redirect the siege.');
+  if(move.promotion)return jest('Yesterday a foot soldier. Today demanding a private dining room.');
+  if(move.capture&&ply%4===0)jest('The marshals have submitted another invoice. In triplicate.');
+  else if(ply%9===0)jest('My liege, have you remembered to look '+(boardCount>1?'upstairs':'behind you')+'?');
+}
+function clearFolly(){
+  ui('jester').hidden=true;
+  nextFolly=performance.now()+8500;
+  if(!folly)return;
+  const {prop,p}=folly;
+  if(folly.polly&&heraldVoice?.polly){window.speechSynthesis.cancel();heraldVoice=null;mix()}
+  if(p){
+    stride(p.group,0,0);
+    p.group.rotation.x=0;
+    p.group.userData.gait.arms.forEach(a=>a.rotation.z=0);
+  }
+  prop.removeFromParent();
+  prop.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
+  folly=null;
+}
+// Polly never joins the board's pickable meshes or changes a position.
+const feathers=[0x239737,0x93d62d,0x08593c,0x117fd1,0xffd12d,0xff4332,0xfff3cf,0x241d21]
+  .map(color=>new THREE.MeshStandardMaterial({color,roughness:.65}));
+let pollyVisits=0;
+function parrotAdvice(){
+  const sayings=['Pretty Polly! Polly wants a queen!','Unconditional surrender! And a sunflower seed.',
+    'Eleven moves ahead. Still waiting for your first good one.','Eight times eight times eight. Plenty of room to blunder!',
+    'My generals are budgerigars. What’s your excuse?'];
+  const i=pollyVisits++;
+  if(checkNotice)return 'Squawk! Your crown is in check!';
+  const endangered=pieces.filter(p=>p.alive&&p.side===turn&&attacked(p.coord,turn))
+    .sort((a,b)=>prices[b.type]-prices[a.type]);
+  if(endangered.length&&i%2){
+    const p=endangered[0];
+    return 'Mind your '+pieceNames[p.type].toLowerCase()+' on '+describe(p.coord)+'!';
+  }
+  return sayings[i%sayings.length];
+}
+function pollySays(){
+  const line=parrotAdvice();
+  jest('Polly · “'+line+'”');
+  if(!spoken&&!heraldVoice)announce(line,true);
+}
+function visitPolly(now){
+  const rooks=pieces.filter(p=>p.alive&&p.type==='rook'&&p.group.visible);
+  const perch=rooks.sort((a,b)=>b.coord.z-a.coord.z||
+    a.group.position.distanceTo(camera.position)-b.group.position.distanceTo(camera.position))[0];
+  const landing=perch?worldPos(perch.coord):worldPos({x:0,y:0,z:activeLevel});
+  if(perch)landing.y+=1.065;
+  const prop=new THREE.Group(),head=new THREE.Group(),wings=[];
+  effectGroup.add(prop);
+  function oval(parent,colour,x,y,z,w,h,d){
+    const part=mesh(new THREE.SphereGeometry(1,12,8),feathers[colour]);
+    part.position.set(x,y,z);part.scale.set(w,h,d);parent.add(part);return part;
+  }
+  oval(prop,0,0,.32,0,.195,.275,.185).rotation.x=.29;
+  oval(prop,1,0,.295,.084,.162,.204,.128);
+  prop.add(head);head.position.set(0,.544,.064);
+  oval(head,0,0,0,0,.187,.18,.18);
+  oval(head,4,0,.085,.082,.14,.095,.102);
+  oval(head,5,0,.048,.155,.114,.068,.064);
+  oval(head,4,0,-.021,.199,.09,.078,.093);
+  oval(head,7,0,-.057,.256,.052,.065,.036).rotation.x=.37;
+  const jaw=oval(head,7,0,-.098,.193,.069,.043,.05);
+  for(const s of [-1,1]){
+    oval(head,6,s*.134,.003,.104,.052,.069,.06);
+    oval(head,7,s*.151,.009,.139,.032,.039,.037);
+    oval(head,6,s*.162,.025,.166,.012,.013,.012);
+    oval(prop,7,s*.08,.042,.026,.034,.036,.083);
+    for(const delta of [-1,1])oval(prop,7,s*.08+delta*.022,.018,.089,.014,.017,.046);
+    const wing=new THREE.Group();prop.add(wing);wings.push(wing);
+    wing.position.set(s*.139,.445,-.022);
+    oval(wing,2,s*.04,-.124,-.054,.074,.182,.123).rotation.x=.44;
+    for(let i=0;i<4;i++)oval(wing,[4,5,3,2][i],s*.06,-.145-i*.036,-.1-i*.04,.043,.104,.059).rotation.x=.68;
+  }
+  for(let i=-1;i<=1;i++)oval(prop,i===0?3:2,i*.061,.16,-.285,.047,.05,.26).rotation.x=-.48;
+  const yaw=Math.atan2(camera.position.x-landing.x,camera.position.z-landing.z);
+  const across=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  folly={prop,level:activeLevel,start:now,polly:true};
+  let greeted=false;
+  folly.fly=t=>{
+    const inbound=t<.25,outbound=t>.77;
+    const flight=inbound?(1-t/.25)**2:outbound?((t-.77)/.23)**2:0;
+    const flap=Math.sin(t*185);
+    prop.position.copy(landing).addScaledVector(across,(inbound?-1:1)*flight*6);
+    prop.position.y+=flight*2.7+.12*Math.abs(flap)*Math.min(1,flight*20)+.012*Math.sin(30*t);
+    prop.rotation.y=yaw+(inbound||outbound?1.39*Math.min(1,flight*15):.36*Math.sin(20*t));
+    prop.rotation.x=flight*.49;
+    head.rotation.z=.38*Math.sin(t*19);
+    head.rotation.x=.14*Math.sin(t*34);
+    jaw.position.y=-.098-(t>.27&&t<.69?.046*Math.abs(Math.sin(t*71)):0);
+    wings.forEach((wing,i)=>wing.rotation.z=(i?1:-1)*(.08+(1.36+flap)*Math.min(1,flight*36)));
+    if(!greeted&&t>=.25){greeted=true;pollySays()}
+  };
+}
+const idleTypes=['parrot','chicken','pawn','queen','parrot','king','bishop'];
+let antic=0;
+function antics(now){
+  if(now>jestUntil)ui('jester').hidden=true;
+  if(!started||interactionLocked||gameOver||mapOpen||!dominion.options.mischief||!tempo()||selected||scroll.open||ui('chronicle').open||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+    if(folly)clearFolly();
+    return;
+  }
+  if(!folly&&now>=nextFolly){
+    const type=idleTypes[antic++%idleTypes.length];
+    if(type==='parrot'){visitPolly(now);folly.fly(0);return}
+    const volunteers=pieces.filter(p=>p.alive&&p.coord.z===activeLevel&&p.type===type);
+    const p=volunteers[Math.floor(Math.random()*volunteers.length)];
+    const prop=new THREE.Group();
+    folly={p,prop,start:now,level:activeLevel};
+    function part(shape,mat,x,y,z){
+      const o=mesh(shape,mat);o.position.set(x,y,z);prop.add(o);return o;
+    }
+    if(!p){
+      effectGroup.add(prop);
+      part(new THREE.SphereGeometry(.145,10,8),mats.ivory,0,.2,0).scale.x=1.36;
+      part(new THREE.SphereGeometry(.096,8,6),mats.ivory,.13,.34,0);
+      part(new THREE.ConeGeometry(.05,.13,5),mats.gold,.24,.335,0).rotation.z=-Math.PI/2;
+      for(const z of [-.08,.08]){
+        part(new THREE.SphereGeometry(.019,6,5),mats.obsidian,.16,.37,z);
+        part(new THREE.BoxGeometry(.028,.16,.026),mats.gold,0,.08,z);
+      }
+      for(const x of [.08,.14,.19])part(new THREE.SphereGeometry(.04,6,5),ruby,x,.44,0);
+      part(new THREE.ConeGeometry(.08,.27,5),mats.wood,-.19,.28,0).rotation.z=.8;
+      const rows=Array.from({length:8},(_,y)=>y).sort((a,b)=>[...occupancy.values()].reduce((v,q)=>v+(q.coord.z===activeLevel?Number(q.coord.y===a)-Number(q.coord.y===b):0),0));
+      folly.row=rows[0];jest('By royal decree, that hen has right of way.');
+    }else{
+      p.group.add(prop);
+      if(type==='king'){
+        part(new THREE.BoxGeometry(.02,.3,.03),mats.ivory,0,.55,.36);
+        for(const y of [.4,.7])part(new THREE.CylinderGeometry(.048,.048,1,10),mats.gold,0,y,.36).rotation.z=Math.PI/2;
+        for(let i=0;i<4;i++)part(new THREE.BoxGeometry(.7-.09*i,.014,.01),mats.wood,0,.48+i*.05,.38);
+      }else if(type==='pawn'){
+        part(new THREE.BoxGeometry(.058,.66,.03),mail,.03,.62,.34).rotation.z=-1.24;
+        part(new THREE.BoxGeometry(.024,.23,.04),mats.gold,-.21,.54,.34);
+        part(new THREE.BoxGeometry(.11,.075,.05),blueSilk,.04,.62,.38);
+      }
+    }
+  }
+  if(!folly)return;
+  const {prop,p,level,start,row}=folly,t=(now-start)/(folly.polly?7600:4300);
+  if(t>=1||activeLevel!==level)return clearFolly();
+  if(folly.polly)return folly.fly(t);
+  if(!p){
+    prop.position.copy(worldPos({x:-1+9*t,y:row,z:level}));
+    prop.position.y+=.078*Math.abs(Math.sin(t*35));prop.rotation.z=.16*Math.sin(t*35);
+    prop.children[3].position.x=.09*Math.sin(t*35);prop.children[5].position.x=-prop.children[3].position.x;
+  }else{
+    const {arms,boots}=p.group.userData.gait;
+    if(p.type==='king'){
+      const width=.06+.94*Math.min(1,6*t,6*(1-t));
+      prop.children[0].scale.x=44*width;prop.children.slice(1).forEach(o=>o.visible=width>.8);
+      arms.forEach(a=>a.rotation.x=-1.5*width);p.group.rotation.x=.25*width;
+    }else if(p.type==='pawn'){
+      const x=Math.sin(t*25)*.21;
+      prop.children[2].position.set(x,.62+.35*x,.38);arms[0].rotation.x=-1.4;arms[1].rotation.x=-1.7+x;arms[1].rotation.z=x*2;
+    }else if(p.type==='queen'){
+      boots[0].position.y=.075+.15*Math.abs(Math.sin(t*18));arms[1].rotation.z=.77;
+    }else{arms[1].rotation.x=-2*wave(t);arms[1].rotation.z=-.75*wave(t);p.group.rotation.x=.28*wave(t)}
+  }
+}
 function animate(now){
   requestAnimationFrame(animate);
   if(transition)fadeMusic(now);
   if(matchDialog.open)return;
+  antics(now);
   const dt=clock.getElapsedTime();
   for(const p of pieces) if(p.alive&&!interactionLocked&&p!==selected) {
     p.group.position.y=worldPos(p.coord).y+Math.sin(dt*1.55+p.phase)*.025;
@@ -1666,6 +1891,14 @@ function animate(now){
 }
 
 const ui=id=>document.querySelector('#'+id);
+ui('polly').onclick=()=>{
+  if(interactionLocked||gameOver||computerTurn())return;
+  toolsPanel(false);clearFolly();
+  if(mapOpen||selected||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+    pollySays();return;
+  }
+  visitPolly(performance.now());folly.fly(0);
+};
 const profiles={
   local:'Two players share this device. Ivory moves first.',
   Squire:'A beginner who often overlooks captures.',
@@ -1816,6 +2049,7 @@ function validBook(s){
   });
 }
 function undoIndex(){
+  if(stage&&gameOver)return -1;
   if(!allowUndo)return -1;
   for(let i=logbook.length-1;i>=0;i--)if(opponent==='local'||logbook[i].side===human)return i;
   return -1;
@@ -1824,6 +2058,7 @@ function undoMove(){
   const i=undoIndex();
   if(i<0||interactionLocked)return;
   const restored=pastPosition(snapshot(),i);
+  if(gameOver)dominion.retract(battleId);
   restored.logbook=logbook.slice(0,i);
   ui('chronicle').close();
   silenceScene();
@@ -1848,6 +2083,9 @@ function openCourt(){
   if(decisive)decisive.points+=prices.king;
   const result=win?sideNames[opposite(turn)]+' victorious':gameOver?'Stalemate':'The Imperial Court';
   ui('scroll-title').textContent=result;
+  ui('reward').hidden=!stage;
+  ui('reward').textContent=stage?stage.name+' · '+(prize||stage.foe):'';
+  ui('to-court').textContent=stage?'Campaign map':'War Room';
   ui('inscription').textContent=describeLayout(boardCount,setCount)+' · '+ply+(ply===1?' turn':' turns')+
     (ply>logbook.length?' · Record begins on turn '+(ply-logbook.length+1):'');
   const honours=ui('honours'),tree=ui('dynasties'),losses=ui('casualties');
@@ -1868,8 +2106,9 @@ function openCourt(){
     ink(column,'h3',sideNames[side]+' · '+order.length+'/'+setCount);
     const kin=all.filter(p=>p.side===side&&p.house!=null);
     const herald=(parent,member)=>{
-      const seal=ink(parent,'span',emblems[member.house],'seal');
-      seal.style.backgroundColor=liveries[member.house];
+      const arms=heraldry(member.side,member.house);
+      const seal=ink(parent,'span',arms.mark,'seal');
+      seal.style.backgroundColor=arms.colour;
     };
     if(!order.length)ink(column,'p','The imperial line has fallen.');
     order.forEach((king,i)=>{
@@ -1907,11 +2146,15 @@ ui('lineage').onclick=()=>afterMove(openCourt);
 ui('close-scroll').onclick=()=>scroll.close();
 ui('scroll-book').onclick=()=>{scroll.close();openBook()};
 ui('scroll-replay').onclick=()=>{scroll.close();review(logbook.map((_,i)=>i),true)};
-ui('to-court').onclick=()=>{scroll.close();menu()};
+ui('to-court').onclick=()=>{scroll.close();menu();if(stage)dominion.campaign()};
 ui('rematch').onclick=()=>{
   if(!window.confirm('Replace this battle with a fresh match using the same settings?'))return;
-  scroll.close();setupLayout(boardCount,setCount);ui('opponent').value=opponent;ui('army').value=human;
-  ui('allow-undo').checked=allowUndo;launch(null);
+  scroll.close();
+  if(!stage){
+    setupLayout(boardCount,setCount);ui('opponent').value=opponent;ui('army').value=human;
+    ui('allow-undo').checked=allowUndo;
+  }
+  launch(null,stage);
 };
 scroll.addEventListener('close',schedule);
 function displayBook(){
@@ -1949,6 +2192,7 @@ function displayBook(){
     row.append(label,button);list.append(row);
   }
   const notes=[];
+  if(stage&&gameOver)notes.push('This campaign result is recorded. Choose Rematch to fight again.');
   if(!visible)notes.push(filtered?'No recorded captures yet.':'No recorded moves yet.');
   if(ply>logbook.length)notes.push('Replay, undo and promotions cover moves since the older save was loaded.');
   if(!allowUndo)notes.push('Undo was disabled at setup.');
@@ -2022,7 +2266,7 @@ ui('undo').onclick=undoMove;
 ui('stop-replay').onclick=stopReview;
 ui('replay-all').onclick=()=>review(logbook.map((_,i)=>i).filter(i=>!ui('captures-only').checked||logbook[i].capture));
 function snapshot(){
-  return {version:3,boardCount,setCount,empire,opponent,human,turn,ply,activeLevel,allowUndo,logbook,
+  return {version:3,battleId,chapter:stage?.i??null,finished:gameOver,boardCount,setCount,empire,opponent,human,turn,ply,activeLevel,allowUndo,logbook,
     army:pieces.filter(p=>p.alive).map(({type,side,coord,emperor,hasMoved})=>
       ({type,side,coord,emperor:!!emperor,hasMoved:!!hasMoved})),
     ep:enPassant?.pawn.coord||null,last:lastAction.textContent};
@@ -2057,20 +2301,50 @@ function valid(s){
     return royals.length>=1&&royals.length<=sets&&royals.filter(p=>p.emperor).length===Number(s.empire);
   });
 }
-function stored(){
-  try{const s=JSON.parse(localStorage.getItem(saveKey));return valid(s)?s:null}catch{return null}
+let stage=null,battleId='',prize='';
+const dominion=window.Dominion({
+  ui,ink,readStage:stored,exportStage:downloadPosition,
+  startStage:(chapter,s)=>launch(s,chapter),
+  openRules:()=>dialog.showModal(),
+  settings:options=>{
+    if(renderer)renderer.shadowMap.enabled=options.shadows&&!empire;
+    if(!options.mischief)clearFolly();
+  }
+});
+function matchesStage(s,c){
+  return !!c&&s.chapter===c.i&&s.boardCount===c.boards&&s.setCount===c.sets&&s.opponent===c.ai&&s.human==='white';
+}
+function recordResult(){
+  const winner=positionStatus(turn).check?opposite(turn):null;
+  const us=opponent==='local'?'white':human;
+  const losses=side=>16*setCount-pieces.filter(p=>p.alive&&p.side===side).length;
+  prize=dominion.finish({id:battleId,chapter:stage?.i??null,opponent,turns:ply,boards:boardCount,sets:setCount,
+    perspective:sideNames[us],result:!winner?'Draw':opponent==='local'?sideNames[winner]+' wins':winner===us?'Victory':'Defeat',
+    lost:losses(us),taken:losses(opposite(us)),pair:logbook.some(e=>e.side===us&&e.doubleFall)});
+}
+function slot(chapter){return chapter==null?saveKey:'imperium.campaign.'+chapter}
+function stored(chapter=null){
+  try{
+    const s=JSON.parse(localStorage.getItem(slot(chapter)));
+    if(!valid(s))return null;
+    if(chapter!=null&&!matchesStage(s,dominion.chapters[chapter]))return null;
+    return s;
+  }catch{return null}
 }
 function save(){
   if(!started||interactionLocked)return false;
-  try{localStorage.setItem(saveKey,JSON.stringify(snapshot()));return true}
+  try{localStorage.setItem(slot(stage?.i),JSON.stringify(snapshot()));return true}
   catch{info.textContent='Storage unavailable · Download save in Menu';return false}
 }
 function download(){
-  const s=started?snapshot():stored();
+  const s=started&&!matchDialog.open?snapshot():stored();
+  downloadPosition(s);
+}
+function downloadPosition(s){
   if(!s)return;
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));
-  a.download='Chess-Imperium-'+s.ply+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  a.download='Chess-Imperium-'+(s.chapter==null?'':'Chapter-'+(s.chapter+1)+'-')+s.ply+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function describeLayout(boards,sets){
   return boards+(boards===1?' board':' boards')+' · '+sets+(sets===1?' set':' sets');
@@ -2112,41 +2386,54 @@ function configure(){
 }
 function menu(){
   if(interactionLocked)return;
+  clearFolly();
   const s=stored();
   ui('resume').hidden=!s;
   ui('back-game').hidden=!started;
-  ui('export').hidden=!started&&!s;
+  ui('export').hidden=!s;
   if(s){
     const layout=savedLayout(s);
     ui('resume').textContent='Resume '+describeLayout(layout.boardCount,layout.setCount)+' · '+(s.opponent==='local'?'Two players':s.opponent)+' · '+s.ply+(s.ply===1?' turn':' turns');
   }
-  ui('storage').textContent=s?'Starting or loading a match replaces the autosave. Download it first to keep a copy.':'Progress saves after each turn in this browser.';
+  ui('storage').textContent=s?'Starting a skirmish replaces this skirmish save. Campaign progress is separate.':'Skirmishes and campaign encounters save separately in this browser.';
   configure();
   silenceScene();
   if(started)music('score');
+  dominion.home();
   matchDialog.showModal();
   matchDialog.scrollTop=0;
 }
-function launch(s){
+function launch(s,chapter=null){
   if(interactionLocked)return;
-  const layout=s?savedLayout(s):{boardCount:Number(ui('boards').value),setCount:Number(ui('sets').value)};
+  const layout=s?savedLayout(s):chapter?{boardCount:chapter.boards,setCount:chapter.sets}:{boardCount:Number(ui('boards').value),setCount:Number(ui('sets').value)};
   if(!deployment(layout.boardCount,layout.setCount))return;
+  clearFolly();
+  stage=chapter;prize='';
+  battleId=typeof s?.battleId==='string'?s.battleId:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+  ui('battle-name').textContent=stage?stage.name:'The Road to Dominion';
+  ui('orders').hidden=!stage;
+  ui('orders').textContent=stage?'House '+dominion.profile.house+' against '+stage.foe:'';
+  blueSilk.color.set(stage?dominion.arms().colour:0x154591);
+  redSilk.color.set(stage?stage.colour:0xad213a);
   boardCount=layout.boardCount;setCount=layout.setCount;
   empire=setCount>1;
   layers.forEach(b=>b.hidden=Number(b.dataset.layer)>=boardCount);
   ui('spacing').disabled=boardCount===1;
-  opponent=s?s.opponent:ui('opponent').value;
-  human=s?s.human:ui('army').value;
+  opponent=stage?stage.ai:s?s.opponent:ui('opponent').value;
+  human=stage?'white':s?s.human:ui('army').value;
   logbook=s?.version===3?s.logbook:[];
   ui('captures-only').checked=false;
-  allowUndo=s?s.allowUndo!==false:!!ui('allow-undo').checked;
-  ui('allow-undo').checked=allowUndo;
+  allowUndo=stage?true:s?s.allowUndo!==false:!!ui('allow-undo').checked;
+  if(!stage)ui('allow-undo').checked=allowUndo;
   loadPosition(s);
   started=true;matchDialog.close();
+  antic=0;nextFolly=performance.now()+3500;
   ui('mode').title=(empire?'Empire':'Classic')+' · '+describeLayout(boardCount,setCount);
   ui('tactics').hidden=true;ui('tools').setAttribute('aria-expanded','false');
-  setupLayout(boardCount,setCount);
-  ui('opponent').value=opponent;ui('army').value=human;
+  if(!stage){
+    setupLayout(boardCount,setCount);
+    ui('opponent').value=opponent;ui('army').value=human;
+  }
   restoreView();report();markLevel(activeLevel);
   describePosition(s);
   drawMap();save();focusBoard();battleMusic();schedule();
@@ -2162,7 +2449,7 @@ function loadPosition(s){
   enPassant=null;gameOver=false;checkNotice='';
   royals.hidden=!empire;
   ensure3D();
-  if(renderer)renderer.shadowMap.enabled=!empire;
+  if(renderer)renderer.shadowMap.enabled=!empire&&dominion.options.shadows;
   if(empire)openingCamera.set(-5-(boardCount-1)*3/7,12,-12-boardCount);
   else openingCamera.set(-5,12,-13);
   if(opponent!=='local'&&human==='black'){
@@ -2350,6 +2637,7 @@ function restoreView(){
   spaceLevels(1.35);view('home');drawMap();
 }
 function toolsPanel(show){
+  ui('polly').hidden=!dominion.options.mischief||tempo()===0||gameOver;
   ui('tactics').hidden=!show;ui('tools').setAttribute('aria-expanded',String(show));drawAtlas();
 }
 ui('tools').onclick=()=>{
@@ -2384,7 +2672,9 @@ ui('file').onchange=async e=>{
     if(file.size>10000000)throw Error();
     const s=JSON.parse(await file.text());
     if(!valid(s))throw Error();
-    if(!stored()||window.confirm('Replace your autosave with this match?'))launch(s);
+    const chapter=s.chapter==null?null:dominion.chapters[s.chapter];
+    if(s.chapter!=null&&(!matchesStage(s,chapter)||chapter.i>dominion.progress()))throw Error();
+    if(!stored(s.chapter)||window.confirm('Replace your autosave with this match?'))launch(s,chapter);
   }catch{ui('storage').textContent='Cannot load this file. Choose a Chess Imperium JSON save.'}
 };
 matchDialog.addEventListener('cancel',e=>{if(!started)e.preventDefault()});
@@ -2482,16 +2772,18 @@ function play(name){
   if(name==='triumph')mix();
 }
 let heraldVoice=null;
-function announce(text){
-  if(skipScene)return;
+function announce(text,parrot=false){
+  if(skipScene&&!parrot)return;
   const synth=window.speechSynthesis;
   const voice=synth?.getVoices().find(v=>v.localService&&/^en[-_]/i.test(v.lang));
   if(voice&&Number(ui('voice').value)){
     const line=new SpeechSynthesisUtterance(text);
-    line.voice=voice;line.rate=.91;line.pitch=.85;line.volume=Number(ui('voice').value)/100;
+    line.voice=voice;line.rate=parrot?1.26:.91;line.pitch=parrot?1.9:.85;line.volume=Number(ui('voice').value)/100;
+    line.polly=parrot;
     line.onend=line.onerror=()=>{if(heraldVoice===line){heraldVoice=null;mix()}};
     heraldVoice=line;mix();synth.speak(line);
-  }else play('crown');
+  }else if(!parrot)play('crown');
+  if(parrot)return;
   const label=ui('proclamation');
   label.textContent='“'+text+'”';label.hidden=!ui('subtitles').checked;
   clearTimeout(captionTimer);captionTimer=setTimeout(()=>label.hidden=true,5100);
@@ -2510,6 +2802,7 @@ function theatreControls(){
     follow.checked=localStorage.getItem('imperium.follow')!=='off';
   }catch{}
   dial.oninput=follow.onchange=()=>{
+    ui('polly').hidden=!dominion.options.mischief||tempo()===0||gameOver;
     ui('tempo-label').textContent=tempo()?tempo()+'×':'Instant';
     try{
       localStorage.setItem('imperium.tempo',dial.value);
@@ -2546,7 +2839,7 @@ const redSilk=new THREE.MeshStandardMaterial({color:0xad213a,roughness:.64});
 const mail=new THREE.MeshStandardMaterial({color:0x8798aa,metalness:.58,roughness:.32});
 function equip(g,type,side){
   const cloth=side==='white'?blueSilk:redSilk;
-  const metal=side==='white'?mats.ivory:mail;
+  const metal=side==='white'?(stage?[mats.ivory,mail,mats.gold][dominion.profile.metal]:mats.ivory):mail;
   function fit(geo,mat,x,y,z){
     const o=mesh(geo,mat);o.position.set(x,y,z);g.add(o);return o;
   }
@@ -2554,7 +2847,18 @@ function equip(g,type,side){
   badge.moveTo(-.12,.13);badge.lineTo(.12,.13);badge.lineTo(.105,-.036);
   badge.lineTo(0,-.15);badge.lineTo(-.105,-.036);badge.closePath();
   fit(new THREE.ExtrudeGeometry(badge,{depth:.012,bevelSize:.009,bevelThickness:.006,bevelSegments:1}),cloth,0,.37,.17);
-  if(side==='white'){
+  if(stage&&side==='white'&&dominion.profile.mark>0){
+    const shape=dominion.profile.mark;
+    const bar=(w,h,x,y)=>fit(new THREE.BoxGeometry(w,h,.016),mats.gold,x,y,.20);
+    if(shape===1)bar(.115,.115,0,.375).rotation.z=Math.PI/4;
+    if(shape===2)for(let i=0;i<4;i++)bar(.022,.18,0,.38).rotation.z=i*Math.PI/4;
+    if(shape===3)fit(new THREE.TorusGeometry(.064,.021,6,16,.22+Math.PI*1.35),mats.gold,0,.38,.20).rotation.z=.88;
+    if(shape===4){
+      bar(.11,.12,0,.37);
+      for(const x of [-.055,0,.055])bar(.032,.05,x,.44);
+    }
+    if(shape===5)for(const d of [-1,0,1])bar(.03,.16,.032*d,.38).rotation.z=-.42*d;
+  }else if(side==='white'){
     fit(new THREE.BoxGeometry(.035,.2,.018),mats.gold,0,.38,.2);
     fit(new THREE.BoxGeometry(.155,.035,.018),mats.gold,0,.405,.2);
   }else fit(new THREE.OctahedronGeometry(.087),mats.gold,0,.38,.2).scale.set(.8,1.15,.36);
@@ -2576,7 +2880,7 @@ function equip(g,type,side){
   }
 }
 
-async function ceremony(royal,winningSide=null,surrender=false,fallen=null){
+async function ceremony(royal,winningSide=null,surrender=false,fallen=null,dominionWon=false){
   const finale=!!winningSide;
   if(skipScene){
     if(!activeRenderer()&&!surrender)play(finale?'mate':'crown');
@@ -2586,6 +2890,10 @@ async function ceremony(royal,winningSide=null,surrender=false,fallen=null){
   const panel=ui('pageant');
   ui('edict').textContent=surrender?'The heir surrenders':finale?'Checkmate':'Imperial succession';
   ui('honour').textContent=surrender?title(royal)+' · '+describe(royal.coord):finale?sideNames[winningSide]+' victorious':'Long live '+title(royal);
+  if(dominionWon){
+    ui('edict').textContent='The ten realms united';
+    ui('honour').textContent='All hail '+royalName(royal)+' of House '+dominion.profile.house;
+  }
   viewport.classList.toggle('ceremony',true);panel.hidden=false;
   const saved=pieces.filter(p=>p.group.visible);
   const planes=boardGroup.children.filter(g=>g.visible);
@@ -2621,7 +2929,7 @@ async function ceremony(royal,winningSide=null,surrender=false,fallen=null){
   const dummy=new THREE.Object3D();stage.add(sparks);sparks.frustumCulled=false;
   const lamp=new THREE.PointLight(0xffcb70,8,7);lamp.position.set(.5,2.6,1.1);stage.add(lamp);
   if(surrender)play('steel');
-  else{play('triumph');if(fallen)announce(title(fallen)+' has fallen! '+title(royal)+' takes the throne.');else play('mate')}
+  else{play('triumph');if(dominionWon)announce(ui('honour').textContent+'!');else if(fallen)announce(title(fallen)+' has fallen! '+title(royal)+' takes the throne.');else play('mate')}
   let cheered=false;
   await tween(surrender?2900:finale?7200:5550,t=>{
     const a=Math.min(1,t*2.35),b=Math.max(0,Math.min(1,(t-.36)*3));
@@ -2726,7 +3034,7 @@ function revealSetup(){
   matchDialog.classList.toggle('opening',false);
   updateIntroButton();
   ui('setup').hidden=false;
-  (ui('resume').hidden?ui('boards'):ui('resume')).focus({preventScroll:true});
+  ui('campaign').focus({preventScroll:true});
 }
 ui('begin').onclick=revealSetup;
 ui('intro-music').onclick=()=>{

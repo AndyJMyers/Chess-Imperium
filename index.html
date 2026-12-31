@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101513" />
     <title>Chess Imperium</title>
-    <link rel="stylesheet" href="./styles.css?v=bloodlines-2" />
+    <link rel="stylesheet" href="./styles.css?v=dominion-1" />
+    <link rel="stylesheet" href="./dominion.css" />
   </head>
   <body>
     <main id="game-shell">
@@ -13,7 +14,7 @@
         <div class="brand">
           <div class="crest"><span>♜</span></div>
           <div>
-            <p class="eyebrow">Bloodlines &amp; Crowns</p>
+            <p class="eyebrow" id="battle-name">The Road to Dominion</p>
             <h1>Chess <span>Imperium</span></h1>
           </div>
         </div>
@@ -29,10 +30,13 @@
 
       <section id="viewport" tabindex="-1" aria-label="Interactive three-dimensional chess board">
         <div id="proclamation" hidden role="status"></div>
+        <div id="jester" hidden role="status"></div>
         <div id="pageant" hidden><small id="edict"></small><strong id="honour"></strong></div>
         <aside id="tactics" class="glass" hidden>
           <button id="dismiss" aria-label="Close battlefield controls">×</button>
           <h3>Battlefield</h3>
+          <button id="polly" title="Invite a little unsolicited tactical advice">Pretty Polly!</button>
+          <div id="orders" hidden></div>
           <div id="balance"></div>
           <div id="endangered"></div>
           <label>Animation speed · <output id="tempo-label">1×</output><input id="tempo" type="range" min="0" max="4" value="1" step="1"></label>
@@ -110,15 +114,16 @@
     </main>
 
     <dialog id="manuscript" aria-labelledby="scroll-title">
-      <header><span>♛ &nbsp; Bloodlines &amp; Crowns</span><button id="close-scroll">Return to board</button></header>
+      <header><span>♛ &nbsp; The Road to Dominion</span><button id="close-scroll">Return to board</button></header>
       <article id="parchment" tabindex="0">
         <h2 id="scroll-title">The Imperial Court</h2>
         <p id="inscription"></p>
+        <p id="reward" hidden></p>
         <div id="honours"></div>
         <div id="dynasties"></div>
         <div id="casualties"></div>
       </article>
-      <nav><button id="scroll-book">History &amp; stats</button><button id="scroll-replay">Replay battle</button><button id="rematch">Rematch</button><button id="to-court">Return to court</button></nav>
+      <nav><button id="scroll-book">History &amp; stats</button><button id="scroll-replay">Replay battle</button><button id="rematch">Rematch</button><button id="to-court">War Room</button></nav>
     </dialog>
     <dialog id="chronicle" aria-labelledby="book-title">
       <header><div><span class="eyebrow">Match record</span><h2 id="book-title">Battle chronicle</h2></div>
@@ -156,8 +161,41 @@
           <button id="begin">Skip intro</button>
         </div>
         <div class="setup" id="setup" hidden>
-          <div class="edition">✦ &nbsp; Bloodlines &amp; Crowns &nbsp; ✦</div>
-          <button id="back-game" hidden>Return to board</button>
+          <header id="war-head">
+            <button id="war-home">‹ War Room</button>
+            <div><small>Chess Imperium</small><h2 id="room-name">The Road to Dominion</h2></div>
+            <button id="profile"><span id="arms"></span><span id="dynasty"></span></button>
+          </header>
+          <div id="memory-note" role="status" hidden></div>
+          <div id="war-table">
+            <div id="realm" aria-label="Campaign map">
+              <svg id="route" viewBox="0 0 1000 667" aria-hidden="true"></svg>
+              <div id="forts"></div>
+            </div>
+            <nav id="war-menu" aria-label="War Room">
+              <small>The War Room</small>
+              <button id="back-game" hidden>Return to board</button>
+              <button id="campaign" class="brass">Campaign</button>
+              <button id="skirmish">Skirmish</button>
+              <button id="academy">The Imperial Academy</button>
+              <button id="records">Hall of Records</button>
+              <button id="armoury">Royal Armoury</button>
+              <button id="preferences">Settings</button>
+            </nav>
+            <section id="challenge" hidden>
+              <small id="province"></small>
+              <h3 id="encounter"></h3>
+              <div id="formation"></div>
+              <p id="story"></p>
+              <strong id="challenger"></strong>
+              <blockquote id="taunt"></blockquote>
+              <button class="brass" id="march"></button>
+              <button id="chapter-file">Download encounter</button>
+              <button id="restart-stage">Restart encounter</button>
+            </section>
+          </div>
+          <section id="cabinet" hidden></section>
+          <section id="free-play" hidden>
           <button id="resume" hidden></button>
           <div class="options">
             <label>Boards<select id="boards"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
@@ -176,6 +214,8 @@
           <button id="export">Download save</button> <button id="import">Load save file</button>
           <button id="menu-sound">Sound settings</button>
           <input id="file" type="file" accept=".json" hidden>
+          </section>
+          <div id="renown"></div>
         </div>
       </div>
     </dialog>
@@ -188,7 +228,7 @@
         <p><b>Court</b> shows the royal families, heirs, battle honours and casualties. A red Court button warns that an Emperor and heir are at risk.</p>
         <p><b>Battlefield</b> compares army strength and lists threatened pieces. Select a miniature to focus its level. Blue rings mark the last move. Hover over a destination to preview it.</p>
         <p>Adjust animation speed from half speed to Instant in <b>Battlefield</b>. Follow computer moves and replays with the camera, toggle enemy threats, adjust opacity or increase level spacing.</p>
-        <p><b>Save &amp; exit</b> returns to the menu. Resume continues the latest autosave. Download a save file before starting another match to keep both.</p>
+        <p><b>Save &amp; exit</b> returns to the War Room. Select your territory to resume a campaign or choose Skirmish for your separate free-play save.</p>
         <p><b>Map or M</b> shows a clickable overhead view. Pick a level, then a piece and a highlighted square. Dots beside level numbers show where moves are available. Choose <b>3D</b> to return to your previous view or <b>All</b> to show every level.</p>
         <p><b>[ and ]</b> cycle through your pieces, then legal moves. <b>Enter or Space</b> selects or moves. <b>Esc</b> cancels.</p>
         <p><b>Arrows</b> move one square along files and ranks. Up increases the rank. <b>1–8</b> choose a level. <b>Page Up / Down</b> step between levels.</p>
@@ -233,6 +273,7 @@
     </script>
     <script src="./engine.js"></script>
     <script src="./software-renderer.js?v=menus-1"></script>
-    <script src="./app.js?v=bloodlines-2"></script>
+    <script src="./dominion.js"></script>
+    <script src="./app.js?v=dominion-2"></script>
   </body>
 </html>
